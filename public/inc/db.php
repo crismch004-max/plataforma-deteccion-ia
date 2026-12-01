@@ -10,8 +10,8 @@ function db(): PDO {
             $p['host'], $p['port'] ?? 5432, ltrim($p['path'], '/'));
         $user = urldecode($p['user']); $pass = urldecode($p['pass']);
     } else {
-        $dsn = sprintf('pgsql:host=%s;port=5432;dbname=%s',
-            getenv('DB_HOST') ?: 'localhost', getenv('DB_NAME') ?: 'postgres');
+        $dsn = sprintf('pgsql:host=%s;port=%s;dbname=%s',
+            getenv('DB_HOST') ?: 'localhost', getenv('DB_PORT') ?: '5432', getenv('DB_NAME') ?: 'postgres');
         $user = getenv('DB_USER') ?: 'postgres';
         $pass = getenv('DB_PASS') ?: '';
     }

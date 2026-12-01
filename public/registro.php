@@ -24,7 +24,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $st->execute([$c, $edad, $nivel, $fam]);
                 if ($id = $st->fetchColumn()) { $codigo = $c; $_SESSION['participante_id'] = $id; $_SESSION['codigo'] = $c; }
             }
-            if (!$codigo) $errores[] = 'No se pudo generar el código. Intenta de nuevo.';
+            if (!$codigo) { $errores[] = 'No se pudo generar el código. Intenta de nuevo.'; }
+            else { header('Location: test.php'); exit; }
         } catch (Throwable $ex) {
             error_log($ex->getMessage());
             $errores[] = 'No se pudo guardar el registro en este momento. Intenta de nuevo en unos minutos.';
