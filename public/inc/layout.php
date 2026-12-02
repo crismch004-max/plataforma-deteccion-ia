@@ -12,12 +12,23 @@ function cabecera(string $titulo): void { ?>
 </head>
 <body>
   <a class="salto" href="#contenido">Saltar al contenido</a>
-  <header class="barra"><div class="container"><strong>Detección de contenido generado con IA</strong></div></header>
-  <main id="contenido" class="container py-4" tabindex="-1">
+  <header class="barra"><div class="container">
+    <a href="index.php">
+      <svg width="30" height="30" viewBox="0 0 32 32" fill="none" aria-hidden="true" focusable="false">
+        <circle cx="14" cy="14" r="9" stroke="#fff" stroke-width="3"/>
+        <path d="M21 21l7 7" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+        <path d="M10 14.5l3 3 5-6" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span>Real o generado con IA</span>
+    </a>
+  </div></header>
+  <main id="contenido" class="container py-4" tabindex="-1" style="max-width:960px">
+  <div class="panel">
 <?php }
 function pie(): void { ?>
+  </div>
   </main>
-  <footer class="container py-3 pie">Grupo 6 · Universidad de las Fuerzas Armadas ESPE · Lectura y Escritura de Textos Académicos</footer>
+  <footer class="container py-3 pie" style="max-width:960px">Grupo 6 · Universidad de las Fuerzas Armadas ESPE · Lectura y Escritura de Textos Académicos</footer>
 </body>
 </html>
 <?php }

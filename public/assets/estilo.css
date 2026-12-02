@@ -1,19 +1,82 @@
 /* Accesibilidad (WCAG 2.1): texto grande, alto contraste y foco visible */
-body { font-size: 1.125rem; line-height: 1.6; color: #111; background: #fff; }
-.barra { background: #111; color: #fff; padding: .75rem 0; }
-.pie { font-size: .95rem; color: #333; border-top: 1px solid #999; }
+:root {
+  --marino: #0b1f3a;      /* cabecera y títulos */
+  --azul: #1a3fd1;        /* acciones (contraste 7,6:1 sobre blanco) */
+  --azul-oscuro: #12299a;
+  --fondo: #f3f6fb;
+  --borde: #b7c2d6;
+  --texto: #111827;
+  --suave: #e8eefc;
+}
+body { font-size: 1.125rem; line-height: 1.6; color: var(--texto); background: var(--fondo); }
+h1, h2, h3, h4 { color: var(--marino); font-weight: 700; }
+
+/* Cabecera y pie */
+.barra { background: var(--marino); color: #fff; padding: .85rem 0; border-bottom: 4px solid var(--azul); }
+.barra a { color: #fff; text-decoration: none; display: inline-flex; align-items: center; gap: .65rem; font-weight: 700; }
+.barra svg { flex: none; }
+.pie { font-size: .95rem; color: #374151; border-top: 1px solid var(--borde); }
+
+/* Contenido en tarjeta */
+.panel { background: #fff; border: 1px solid var(--borde); border-radius: 1rem; padding: 2rem; box-shadow: 0 2px 10px rgba(11, 31, 58, .08); }
+@media (max-width: 575.98px) { .panel { padding: 1.25rem; } }
+
+/* Accesibilidad: salto y foco */
 .salto { position: absolute; left: -999px; background: #fff; color: #000; padding: .5rem 1rem; z-index: 10; }
 .salto:focus { left: 8px; top: 8px; }
 a, .btn, input, select, textarea, audio { outline-offset: 3px; }
 a:focus-visible, .btn:focus-visible, input:focus-visible, select:focus-visible, audio:focus-visible, #contenido:focus-visible {
-  outline: 3px solid #0033cc; }
-.btn { min-height: 48px; padding: .6rem 1.4rem; font-size: 1.125rem; }
-.btn-primary { background: #0033cc; border-color: #0033cc; }
-.form-control, .form-select { min-height: 48px; font-size: 1.125rem; border-color: #444; }
-.form-check-input { width: 1.4em; height: 1.4em; border-color: #444; }
-.form-check-label { padding-left: .35rem; }
-.marco-item { border: 2px solid #111; min-height: 240px; display: flex; align-items: center; justify-content: center; background: #f0f0f0; }
-.escala .form-check { margin-right: 1.2rem; }
-.tarjeta-dato { border: 2px solid #111; border-radius: .5rem; padding: 1rem; text-align: center; }
-.tarjeta-dato .valor { font-size: 2rem; font-weight: 700; }
-.nota-ejemplo { font-size: .95rem; color: #333; }
+  outline: 3px solid var(--azul); }
+.barra a:focus-visible { outline-color: #fff; }
+
+/* Botones y campos */
+.btn { min-height: 48px; padding: .6rem 1.4rem; font-size: 1.125rem; font-weight: 600; border-radius: .6rem; }
+.btn-primary { background: var(--azul); border-color: var(--azul); }
+.btn-primary:hover, .btn-primary:focus { background: var(--azul-oscuro); border-color: var(--azul-oscuro); }
+.btn-outline-dark { border-color: var(--marino); color: var(--marino); }
+.btn-outline-dark:hover { background: var(--marino); border-color: var(--marino); }
+.form-control, .form-select { min-height: 48px; font-size: 1.125rem; border: 2px solid #4b5563; border-radius: .6rem; }
+.form-check-input { width: 1.4em; height: 1.4em; border: 2px solid #4b5563; }
+.form-check-input:checked { background-color: var(--azul); border-color: var(--azul); }
+
+/* Opciones de respuesta como botones grandes: toda la caja es clicable */
+fieldset { border: 0; padding: 0; }
+legend { font-weight: 600; color: var(--marino); }
+fieldset .form-check { position: relative; border: 2px solid var(--borde); border-radius: .75rem; background: #fff;
+  padding: .7rem 1rem .7rem 2.8rem; margin-bottom: .6rem; }
+fieldset .form-check .form-check-input { margin-left: -1.8rem; margin-top: .3rem; }
+fieldset .form-check-label { display: block; padding-left: 0; cursor: pointer; }
+fieldset .form-check-label::after { content: ""; position: absolute; inset: 0; }
+fieldset .form-check:hover { border-color: var(--azul); }
+fieldset .form-check:has(input:checked) { border-color: var(--azul); background: var(--suave); font-weight: 600; }
+fieldset .form-check:has(input:focus-visible) { outline: 3px solid var(--azul); outline-offset: 2px; }
+.escala .d-flex { gap: .6rem; }
+.escala .form-check { margin: 0; flex: 1 1 11rem; }
+
+/* Ítem del test */
+.item-media { border: 1px solid var(--borde); border-radius: .75rem; background: #fff; padding: .75rem; text-align: center; }
+.item-media img { border-radius: .5rem; }
+.progress { height: .75rem; background: #d5dded; border-radius: 1rem; }
+.progress-bar { background: var(--azul); border-radius: 1rem; }
+.marco-item { border: 2px solid var(--marino); min-height: 240px; display: flex; align-items: center; justify-content: center; background: #f0f0f0; }
+
+/* Portada */
+.hero { padding: .5rem 0 1.25rem; }
+.hero .etiqueta { display: inline-block; background: var(--suave); color: var(--azul-oscuro); font-weight: 700; font-size: .95rem;
+  border-radius: 2rem; padding: .25rem .9rem; margin-bottom: .75rem; }
+.hero h1 { font-size: clamp(1.7rem, 4vw, 2.4rem); line-height: 1.25; }
+.pasos { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin: 1.5rem 0; padding: 0; list-style: none; }
+.pasos li { background: var(--fondo); border: 1px solid var(--borde); border-radius: .75rem; padding: 1rem 1.1rem; }
+.pasos .num { display: inline-flex; align-items: center; justify-content: center; width: 2.2rem; height: 2.2rem; border-radius: 50%;
+  background: var(--marino); color: #fff; font-weight: 700; margin-bottom: .4rem; }
+.pasos strong { display: block; color: var(--marino); }
+.datos-rapidos { display: flex; flex-wrap: wrap; gap: .6rem 1.5rem; padding: 0; list-style: none; color: #374151; font-size: 1rem; }
+.datos-rapidos li::before { content: "✓ "; color: var(--azul); font-weight: 700; }
+
+/* Resultados */
+.tarjeta-dato { background: #fff; border: 1px solid var(--borde); border-top: 5px solid var(--azul); border-radius: .75rem;
+  padding: 1rem; text-align: center; }
+.tarjeta-dato .valor { font-size: 2.2rem; font-weight: 700; color: var(--marino); }
+.table { background: #fff; }
+.table thead th { background: var(--marino); color: #fff; }
+.nota-ejemplo { font-size: .95rem; color: #374151; }

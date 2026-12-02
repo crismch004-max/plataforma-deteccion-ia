@@ -67,16 +67,16 @@ if (empty($item)): ?>
   $n = $hechos + 1; $pct = (int) round($hechos / $total * 100); $ruta = 'items/' . rawurlencode($item['archivo']); ?>
   <p class="mb-1" id="progreso">Ítem <?= $n ?> de <?= $total ?></p>
   <div class="progress mb-3" role="progressbar" aria-labelledby="progreso" aria-valuenow="<?= $pct ?>" aria-valuemin="0" aria-valuemax="100">
-    <div class="progress-bar bg-dark" style="width:<?= $pct ?>%"></div></div>
+    <div class="progress-bar" style="width:<?= $pct ?>%"></div></div>
 
   <?php if ($error): ?><div class="alert alert-danger" role="alert"><?= e($error) ?></div><?php endif; ?>
 
   <?php if ($item['tipo'] === 'imagen'): ?>
     <h1 class="h4">Observa la imagen</h1>
-    <img class="img-fluid mb-3" style="max-height:480px;border:2px solid #111" src="<?= $ruta ?>" alt="Imagen del ítem <?= $n ?>. Decide si es real o fue generada con inteligencia artificial.">
+    <div class="item-media mb-4"><img class="img-fluid" style="max-height:480px" src="<?= $ruta ?>" alt="Imagen del ítem <?= $n ?>. Decide si es real o fue generada con inteligencia artificial."></div>
   <?php else: ?>
     <h1 class="h4">Escucha el audio</h1>
-    <audio class="w-100 mb-3" controls preload="auto" src="<?= $ruta ?>" aria-label="Audio del ítem <?= $n ?>"></audio>
+    <div class="item-media mb-4"><audio class="w-100" controls preload="auto" src="<?= $ruta ?>" aria-label="Audio del ítem <?= $n ?>"></audio></div>
   <?php endif; ?>
 
   <form method="post" id="form-item">
