@@ -1,20 +1,27 @@
-<?php require __DIR__ . '/inc/layout.php'; cabecera('Inicio'); ?>
-<section class="hero">
-  <span class="etiqueta">Estudio académico · ESPE</span>
-  <h1>¿Puedes distinguir lo real de lo generado con inteligencia artificial?</h1>
-  <p>Este estudio mide qué tan bien las personas identifican imágenes y audios reales frente a los creados con inteligencia artificial (IA), y qué tan seguras están de sus respuestas.</p>
+<?php require __DIR__ . '/inc/layout.php'; cabecera('Inicio', false); ?>
+<section class="portada row align-items-center g-4 g-lg-5 py-lg-4">
+  <div class="col-lg-6">
+    <span class="etiqueta"><?= icono('ok', 16) ?> Estudio académico · ESPE</span>
+    <h1>¿Puedes distinguir lo real de lo generado con inteligencia artificial?</h1>
+    <p class="lead-p">Descubre qué tan bien reconoces imágenes y audios creados con IA y qué tan seguro estás de tus respuestas. Al final recibes tu resultado con la respuesta correcta de cada ítem.</p>
+    <div class="d-flex flex-wrap align-items-center gap-3 mb-4">
+      <a class="btn btn-primary btn-lg" href="consentimiento.php">Comenzar el test <?= icono('flecha', 18) ?></a>
+      <span class="aparte"><?= icono('reloj', 16) ?> 10 a 15 min · Anónimo y voluntario</span>
+    </div>
+    <dl class="cifras">
+      <div><dt>20</dt><dd>ítems entre imágenes y audios</dd></div>
+      <div><dt>5</dt><dd>niveles de confianza</dd></div>
+      <div><dt>1</dt><dd>resultado personal al terminar</dd></div>
+    </dl>
+    <p class="nota-ejemplo mb-0">Solo para mayores de edad.</p>
+  </div>
+  <div class="col-lg-6" aria-hidden="true">
+    <div class="maqueta">
+      <div class="d-flex justify-content-between align-items-center mb-2"><strong>Ítem 7 de 20</strong><span class="pildora"><?= icono('imagen', 14) ?> Imagen</span></div>
+      <div class="progress mb-3"><div class="progress-bar" style="width:35%"></div></div>
+      <div class="maqueta-img"><span class="pildora-blanca">Imagen del ítem</span></div>
+      <div class="d-flex gap-2 mt-3"><span class="maqueta-op">Real</span><span class="maqueta-op activa">Generada con IA</span></div>
+    </div>
+  </div>
 </section>
-
-<ol class="pasos">
-  <li><span class="num" aria-hidden="true">1</span><strong>Observa y escucha</strong>Verás imágenes y escucharás audios, uno a la vez.</li>
-  <li><span class="num" aria-hidden="true">2</span><strong>Decide</strong>Indica si es real o generado por IA y qué tan seguro estás.</li>
-  <li><span class="num" aria-hidden="true">3</span><strong>Revisa tu resultado</strong>Al final verás tu puntaje y la respuesta correcta de cada ítem.</li>
-</ol>
-
-<ul class="datos-rapidos">
-  <li>20 ítems entre imágenes y audios</li>
-  <li>10 a 15 minutos</li>
-  <li>Anónimo y voluntario</li>
-  <li>Solo para mayores de edad</li>
-</ul>
-<a class="btn btn-primary btn-lg mt-2" href="consentimiento.php">Comenzar</a><?php pie();
+<?php pie();

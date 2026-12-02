@@ -32,36 +32,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 }
-cabecera('Registro'); ?>
-<?php if ($codigo): ?>
-  <h1 class="h2">Registro completado</h1>
-  <div class="alert alert-success" role="status">Tu código anónimo es <strong><?= e($codigo) ?></strong>. Anótalo por si lo necesitas.</div>
-  <p>El test de 20 ítems se activa en la siguiente fase del desarrollo.</p>
-<?php else: ?>
-  <h1 class="h2">Registro del participante</h1>
-  <p>No pedimos tu nombre ni tu correo. Se te asignará un código anónimo.</p>
+cabecera('Registro', false); ?>
+<?php pasos_barra(2); ?>
+<div class="tarjeta-centro" style="max-width:560px">
+  <h1 class="h2">Antes de empezar</h1>
+  <p class="nota-ejemplo">Estos datos son anónimos y permiten analizar los resultados por grupos. No pedimos tu nombre ni tu correo: se te asignará un código anónimo.</p>
   <?php if ($errores): ?><div class="alert alert-danger" role="alert"><ul class="mb-0"><?php foreach ($errores as $m): ?><li><?= e($m) ?></li><?php endforeach; ?></ul></div><?php endif; ?>
   <form method="post" novalidate>
     <div class="mb-3">
-      <label class="form-label" for="edad">Edad (años)</label>
-      <input class="form-control" type="number" id="edad" name="edad" min="18" max="99" inputmode="numeric" required value="<?= e($_POST['edad'] ?? '') ?>">
+      <label class="form-label fw-semibold" for="edad">Edad (años)</label>
+      <input class="form-control" type="number" id="edad" name="edad" min="18" max="99" inputmode="numeric" placeholder="Ej.: 24" required value="<?= e($_POST['edad'] ?? '') ?>">
     </div>
     <div class="mb-3">
-      <label class="form-label" for="nivel">Nivel educativo</label>
+      <label class="form-label fw-semibold" for="nivel">Nivel educativo</label>
       <select class="form-select" id="nivel" name="nivel" required>
         <option value="">Selecciona una opción</option>
         <?php foreach ($niveles as $n): ?><option <?= (($_POST['nivel'] ?? '') === $n) ? 'selected' : '' ?>><?= e($n) ?></option><?php endforeach; ?>
       </select>
     </div>
-    <fieldset class="mb-3">
-      <legend class="form-label fs-6">¿Qué tan familiarizado estás con la inteligencia artificial?</legend>
-      <?php $f = ['1' => '1 · Nada', '2' => '2 · Poco', '3' => '3 · Algo', '4' => '4 · Bastante', '5' => '5 · Mucho'];
-      foreach ($f as $v => $t): ?>
-        <div class="form-check"><input class="form-check-input" type="radio" name="familiaridad" id="f<?= $v ?>" value="<?= $v ?>" <?= (($_POST['familiaridad'] ?? '') === (string)$v) ? 'checked' : '' ?>>
-        <label class="form-check-label" for="f<?= $v ?>"><?= e($t) ?></label></div>
+    <fieldset class="mb-4">
+      <legend class="form-label fs-6 fw-semibold">¿Qué tan familiarizado estás con la inteligencia artificial?</legend>
+      <?php $f = [1 => 'Nada', 2 => 'Poco', 3 => 'Algo', 4 => 'Bastante', 5 => 'Mucho']; ?>
+      <div class="num-opciones">
+      <?php foreach ($f as $v => $t): ?>
+        <input class="visually-hidden" type="radio" name="familiaridad" id="f<?= $v ?>" value="<?= $v ?>" <?= (($_POST['familiaridad'] ?? '') === (string) $v) ? 'checked' : '' ?>>
+        <label for="f<?= $v ?>"><span aria-hidden="true"><?= $v ?></span><span class="visually-hidden"><?= $v ?> · <?= e($t) ?></span></label>
       <?php endforeach; ?>
+      </div>
+      <div class="extremos" aria-hidden="true"><span>Nada</span><span>Mucho</span></div>
     </fieldset>
-    <button class="btn btn-primary" type="submit">Registrarme</button>
+    <div class="d-flex justify-content-end"><button class="btn btn-primary" type="submit">Iniciar test <?= icono('flecha', 18) ?></button></div>
   </form>
-<?php endif; ?>
+</div>
 <?php pie();

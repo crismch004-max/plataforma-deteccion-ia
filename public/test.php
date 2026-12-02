@@ -60,45 +60,63 @@ try {
     $error = 'No se pudo cargar el test en este momento. Intenta de nuevo en unos minutos.';
 }
 
-cabecera('Test');
+cabecera('Test', false);
 if (empty($item)): ?>
-  <div class="alert alert-danger" role="alert"><?= e($error ?: 'No hay ítems disponibles.') ?></div>
+  <div class="tarjeta-centro"><div class="alert alert-danger mb-0" role="alert"><?= e($error ?: 'No hay ítems disponibles.') ?></div></div>
 <?php else:
-  $n = $hechos + 1; $pct = (int) round($hechos / $total * 100); $ruta = 'items/' . rawurlencode($item['archivo']); ?>
-  <p class="mb-1" id="progreso">Ítem <?= $n ?> de <?= $total ?></p>
-  <div class="progress mb-3" role="progressbar" aria-labelledby="progreso" aria-valuenow="<?= $pct ?>" aria-valuemin="0" aria-valuemax="100">
+  $n = $hechos + 1; $pct = (int) round($hechos / $total * 100); $ruta = 'items/' . rawurlencode($item['archivo']);
+  $es_img = $item['tipo'] === 'imagen'; ?>
+  <?php pasos_barra(3); ?>
+  <div class="d-flex justify-content-between align-items-center mb-2">
+    <h1 class="h4 mb-0" id="progreso">Ítem <?= $n ?> de <?= $total ?></h1>
+    <span class="pildora"><?= icono($es_img ? 'imagen' : 'mic', 14) ?> <?= $es_img ? 'Imagen' : 'Audio' ?></span>
+  </div>
+  <div class="progress mb-4" role="progressbar" aria-labelledby="progreso" aria-valuenow="<?= $pct ?>" aria-valuemin="0" aria-valuemax="100">
     <div class="progress-bar" style="width:<?= $pct ?>%"></div></div>
 
   <?php if ($error): ?><div class="alert alert-danger" role="alert"><?= e($error) ?></div><?php endif; ?>
 
-  <?php if ($item['tipo'] === 'imagen'): ?>
-    <h1 class="h4">Observa la imagen</h1>
-    <div class="item-media mb-4"><img class="img-fluid" style="max-height:480px" src="<?= $ruta ?>" alt="Imagen del ítem <?= $n ?>. Decide si es real o fue generada con inteligencia artificial."></div>
-  <?php else: ?>
-    <h1 class="h4">Escucha el audio</h1>
-    <div class="item-media mb-4"><audio class="w-100" controls preload="auto" src="<?= $ruta ?>" aria-label="Audio del ítem <?= $n ?>"></audio></div>
-  <?php endif; ?>
-
   <form method="post" id="form-item">
-    <input type="hidden" name="item_id" value="<?= (int) $item['id'] ?>">
-    <input type="hidden" name="tiempo_ms" id="tiempo_ms" value="">
-    <input type="hidden" name="reproducciones" id="reproducciones" value="0">
-    <input type="hidden" name="cambios" id="cambios" value="0">
-    <input type="hidden" name="tiempo_conf_ms" id="tiempo_conf_ms" value="">
-    <input type="hidden" name="dispositivo" id="dispositivo" value="">
-    <input type="hidden" name="ancho" id="ancho" value="">
-    <fieldset class="mb-4"><legend class="form-label fs-6">¿Este contenido es real o fue generado por IA?</legend>
-      <div class="form-check"><input class="form-check-input" type="radio" name="respuesta" id="r-real" value="real" required><label class="form-check-label" for="r-real">Real</label></div>
-      <div class="form-check"><input class="form-check-input" type="radio" name="respuesta" id="r-ia" value="ia"><label class="form-check-label" for="r-ia">Generado por IA</label></div>
-    </fieldset>
-    <fieldset class="mb-4 escala"><legend class="form-label fs-6">¿Qué tan seguro estás de tu respuesta?</legend>
-      <div class="d-flex flex-wrap">
-      <?php foreach (['1 · Nada seguro', '2 · Poco seguro', '3 · Medianamente seguro', '4 · Bastante seguro', '5 · Totalmente seguro'] as $k => $t): $v = $k + 1; ?>
-        <div class="form-check"><input class="form-check-input" type="radio" name="confianza" id="c<?= $v ?>" value="<?= $v ?>" <?= $v === 1 ? 'required' : '' ?>><label class="form-check-label" for="c<?= $v ?>"><?= e($t) ?></label></div>
-      <?php endforeach; ?>
+  <div class="row g-4">
+    <div class="col-lg-7">
+      <?php if ($es_img): ?>
+        <div class="item-media"><img class="img-fluid" style="max-height:520px" src="<?= $ruta ?>" alt="Imagen del ítem <?= $n ?>. Decide si es real o fue generada con inteligencia artificial."></div>
+      <?php else: ?>
+        <div class="item-media item-audio">
+          <p class="pildora mb-3"><?= icono('mic', 14) ?> Audio del ítem</p>
+          <audio class="w-100" controls preload="auto" src="<?= $ruta ?>" aria-label="Audio del ítem <?= $n ?>"></audio>
+          <p class="nota-ejemplo mt-3 mb-0">Puedes escuchar el audio las veces que quieras.</p>
+        </div>
+      <?php endif; ?>
+    </div>
+    <div class="col-lg-5">
+      <div class="tarjeta-preguntas">
+        <input type="hidden" name="item_id" value="<?= (int) $item['id'] ?>">
+        <input type="hidden" name="tiempo_ms" id="tiempo_ms" value="">
+        <input type="hidden" name="reproducciones" id="reproducciones" value="0">
+        <input type="hidden" name="cambios" id="cambios" value="0">
+        <input type="hidden" name="tiempo_conf_ms" id="tiempo_conf_ms" value="">
+        <input type="hidden" name="dispositivo" id="dispositivo" value="">
+        <input type="hidden" name="ancho" id="ancho" value="">
+        <fieldset class="mb-4"><legend class="pregunta">1. ¿<?= $es_img ? 'Esta imagen es real o generada' : 'Este audio es real o generado' ?> con IA?</legend>
+          <div class="opcion"><input class="visually-hidden" type="radio" name="respuesta" id="r-real" value="real" required>
+            <label for="r-real"><span class="op-ico"><?= icono($es_img ? 'camara' : 'mic', 18) ?></span><span class="op-txt"><strong>Real</strong><small><?= $es_img ? 'Fotografía tomada con una cámara' : 'Voz grabada de una persona' ?></small></span><span class="op-radio" aria-hidden="true"></span></label></div>
+          <div class="opcion"><input class="visually-hidden" type="radio" name="respuesta" id="r-ia" value="ia">
+            <label for="r-ia"><span class="op-ico"><?= icono('ia', 18) ?></span><span class="op-txt"><strong>Generada con IA</strong><small><?= $es_img ? 'Creada por un modelo de inteligencia artificial' : 'Voz sintetizada o clonada con IA' ?></small></span><span class="op-radio" aria-hidden="true"></span></label></div>
+        </fieldset>
+        <fieldset class="mb-4"><legend class="pregunta">2. ¿Qué tan seguro estás de tu respuesta?</legend>
+          <div class="num-opciones">
+          <?php foreach (['1 · Nada seguro', '2 · Poco seguro', '3 · Medianamente seguro', '4 · Bastante seguro', '5 · Totalmente seguro'] as $k => $t): $v = $k + 1; ?>
+            <input class="visually-hidden" type="radio" name="confianza" id="c<?= $v ?>" value="<?= $v ?>" <?= $v === 1 ? 'required' : '' ?>>
+            <label for="c<?= $v ?>"><span aria-hidden="true"><?= $v ?></span><span class="visually-hidden"><?= e($t) ?></span></label>
+          <?php endforeach; ?>
+          </div>
+          <div class="extremos" aria-hidden="true"><span>Nada seguro</span><span>Muy seguro</span></div>
+        </fieldset>
+        <button class="btn btn-primary w-100" type="submit"><?= $n < $total ? 'Confirmar y continuar' : 'Finalizar' ?> <?= icono('flecha', 18) ?></button>
       </div>
-    </fieldset>
-    <button class="btn btn-primary" type="submit"><?= $n < $total ? 'Siguiente' : 'Finalizar' ?></button>
+    </div>
+  </div>
   </form>
   <script>
     var t0 = performance.now();
