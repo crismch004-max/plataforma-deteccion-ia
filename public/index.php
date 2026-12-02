@@ -17,5 +17,4 @@
   <li>Anónimo y voluntario</li>
   <li>Solo para mayores de edad</li>
 </ul>
-<a class="btn btn-primary btn-lg mt-2" href="consentimiento.php">Comenzar</a>
-<?php pie();
+<a class="btn btn-primary btn-lg mt-2" href="consentimiento.php">Comenzar</a><?php pie();

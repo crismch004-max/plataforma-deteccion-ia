@@ -80,3 +80,10 @@ fieldset .form-check:has(input:focus-visible) { outline: 3px solid var(--azul); 
 .table { background: #fff; }
 .table thead th { background: var(--marino); color: #fff; }
 .nota-ejemplo { font-size: .95rem; color: #374151; }
+
+/* Gráfico de calibración: las barras son decorativas, el valor va siempre en texto */
+.calib { width: 100%; }
+.calib th, .calib td { vertical-align: middle; }
+.calib-barra { height: 1.25rem; background: #d5dded; border-radius: 1rem; overflow: hidden; min-width: 140px; }
+.calib-barra span { display: block; height: 100%; background: var(--azul); border-radius: 1rem; }
+.aviso-calib { border-left: 6px solid var(--azul); background: var(--suave); border-radius: .5rem; padding: .9rem 1.1rem; }
