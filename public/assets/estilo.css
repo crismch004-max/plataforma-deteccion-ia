@@ -87,3 +87,11 @@ fieldset .form-check:has(input:focus-visible) { outline: 3px solid var(--azul); 
 .calib-barra { height: 1.25rem; background: #d5dded; border-radius: 1rem; overflow: hidden; min-width: 140px; }
 .calib-barra span { display: block; height: 100%; background: var(--azul); border-radius: 1rem; }
 .aviso-calib { border-left: 6px solid var(--azul); background: var(--suave); border-radius: .5rem; padding: .9rem 1.1rem; }
+
+/* Revisión de imágenes del resultado */
+.revision-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+.revision { border: 1px solid var(--borde); border-radius: .75rem; padding: .9rem; background: #fff; }
+.img-marcada { position: relative; }
+.img-marcada img { width: 100%; height: auto; display: block; border-radius: .5rem; }
+.marca { position: absolute; aspect-ratio: 1; transform: translate(-50%, -50%); border: 4px solid #d90429; border-radius: 50%;
+  box-shadow: 0 0 0 3px #fff; pointer-events: none; }

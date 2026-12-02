@@ -9,7 +9,7 @@ $pid = (int) $_SESSION['participante_id'];
 try {
     $pdo = db();
     $total = (int) $pdo->query('SELECT COUNT(*) FROM items')->fetchColumn();
-    $st = $pdo->prepare('SELECT r.respuesta, r.acierto, r.confianza, i.tipo, i.etiqueta, i.codigo
+    $st = $pdo->prepare('SELECT r.item_id, r.respuesta, r.acierto, r.confianza, i.tipo, i.etiqueta, i.codigo, i.archivo, i.herramienta
                          FROM respuestas r JOIN items i ON i.id = r.item_id
                          WHERE r.participante_id = ? ORDER BY r.id');
     $st->execute([$pid]);
@@ -19,6 +19,12 @@ try {
 }
 // La retroalimentación solo se muestra cuando terminó todo el test.
 if ($total === 0 || count($filas) < $total) { header('Location: test.php'); exit; }
+
+// Pista y marca de cada ítem. Se consultan aparte: si las columnas aún no existen, el resultado sigue funcionando.
+$extra = [];
+try {
+    foreach ($pdo->query('SELECT id, pista, marca_x, marca_y, marca_r FROM items') as $r) { $extra[(int) $r['id']] = $r; }
+} catch (Throwable $ex) { error_log($ex->getMessage()); }
 
 $aciertos = 0; $por = ['imagen' => [0, 0], 'audio' => [0, 0]];
 foreach ($filas as $f) {
@@ -83,6 +89,29 @@ cabecera('Tu resultado'); ?>
       <td><?= $f['acierto'] ? 'Acierto' : 'Error' ?></td></tr>
   <?php endforeach; ?>
   </tbody></table></div>
+<h2 class="h4 mt-4">Revisa las imágenes</h2>
+<p>Estas son las imágenes del test en el orden en que las viste. Cuando una tiene un error visible, se marca con un círculo.</p>
+<div class="revision-grid">
+<?php foreach ($filas as $n => $f): if ($f['tipo'] !== 'imagen') { continue; }
+    $x = $extra[(int) $f['item_id']] ?? [];
+    $es_ia = $f['etiqueta'] === 'ia';
+    $marca = $es_ia && isset($x['marca_x'], $x['marca_y'], $x['marca_r']) && $x['pista'] !== null && $x['pista'] !== '';
+    if ($es_ia && !empty($x['pista'])) { $texto = $x['pista']; }
+    elseif ($es_ia) { $texto = 'No se ven errores visibles. Las imágenes generadas con IA pueden verse totalmente reales, por eso conviene buscar la fuente antes de confiar en lo que se ve.'; }
+    else { $texto = trim((string) $f['herramienta']); }
+    $alt = 'Imagen del ítem ' . ($n + 1) . ($marca ? ', con un círculo en la zona del error: ' . $x['pista'] : ''); ?>
+  <article class="revision">
+    <h3 class="h6">Ítem <?= $n + 1 ?> · <?= $es_ia ? 'Generada por IA' : 'Real' ?> · <?= $f['acierto'] ? 'Acertaste' : 'Te equivocaste' ?></h3>
+    <div class="img-marcada">
+      <img src="items/<?= rawurlencode($f['archivo']) ?>" alt="<?= e($alt) ?>" loading="lazy">
+      <?php if ($marca): ?><span class="marca" aria-hidden="true" style="left:<?= (int) $x['marca_x'] ?>%;top:<?= (int) $x['marca_y'] ?>%;width:<?= 2 * (int) $x['marca_r'] ?>%"></span><?php endif; ?>
+    </div>
+    <?php if ($texto !== ''): ?><p class="mb-0 mt-2"><?= $marca ? '<strong>Mira la zona marcada:</strong> ' : '' ?><?= e($texto) ?></p><?php endif; ?>
+  </article>
+<?php endforeach; ?>
+</div>
+<p class="nota-ejemplo mt-3">En los audios no se muestran pistas: las señales de una voz generada no son lo bastante confiables. Si una voz te pide dinero o datos, confirma llamando al número de siempre.</p>
+
 <h2 class="h4 mt-4">Qué hacer cuando dudes de un contenido</h2>
 <ul>
   <li>Busca la fuente original antes de compartirlo.</li>

@@ -41,3 +41,9 @@ ALTER TABLE respuestas ADD COLUMN IF NOT EXISTS orden               SMALLINT;
 ALTER TABLE respuestas ADD COLUMN IF NOT EXISTS reproducciones      SMALLINT;
 ALTER TABLE respuestas ADD COLUMN IF NOT EXISTS cambios             SMALLINT;
 ALTER TABLE respuestas ADD COLUMN IF NOT EXISTS tiempo_confianza_ms INTEGER;
+
+-- Pista y marca visual por ítem (solo imágenes). La marca es un círculo: centro (x, y) y radio r, en % del ancho.
+ALTER TABLE items ADD COLUMN IF NOT EXISTS pista   TEXT;
+ALTER TABLE items ADD COLUMN IF NOT EXISTS marca_x SMALLINT;
+ALTER TABLE items ADD COLUMN IF NOT EXISTS marca_y SMALLINT;
+ALTER TABLE items ADD COLUMN IF NOT EXISTS marca_r SMALLINT;
