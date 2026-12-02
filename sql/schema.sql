@@ -30,3 +30,14 @@ CREATE TABLE IF NOT EXISTS respuestas (
     creado_en       TIMESTAMPTZ NOT NULL DEFAULT now(),
     UNIQUE (participante_id, item_id)
 );
+
+-- Telemetría de comportamiento y orden de presentación (idempotente: se puede volver a ejecutar).
+-- participantes: dispositivo ('movil', 'tablet' o 'computadora') y ancho de pantalla en px.
+ALTER TABLE participantes ADD COLUMN IF NOT EXISTS dispositivo     VARCHAR(12);
+ALTER TABLE participantes ADD COLUMN IF NOT EXISTS ancho_pantalla  SMALLINT;
+-- respuestas: posición del ítem en el test (1 a 20), veces que se reprodujo el audio,
+-- cambios de opción antes de confirmar y ms desde que se mostró el ítem hasta elegir la confianza.
+ALTER TABLE respuestas ADD COLUMN IF NOT EXISTS orden               SMALLINT;
+ALTER TABLE respuestas ADD COLUMN IF NOT EXISTS reproducciones      SMALLINT;
+ALTER TABLE respuestas ADD COLUMN IF NOT EXISTS cambios             SMALLINT;
+ALTER TABLE respuestas ADD COLUMN IF NOT EXISTS tiempo_confianza_ms INTEGER;

@@ -17,6 +17,7 @@ cabecera('Consentimiento informado'); ?>
   <li><strong>Qué harás:</strong> observarás o escucharás 20 ítems y decidirás si son reales o generados con IA, indicando qué tan seguro estás de cada respuesta.</li>
   <li><strong>Participación voluntaria:</strong> puedes abandonar el test en cualquier momento.</li>
   <li><strong>Anonimato:</strong> no se piden nombre, correo ni cédula. Se te asigna un código anónimo y se guardan tu edad, nivel educativo, familiaridad con la IA y tus respuestas.</li>
+  <li><strong>Cómo respondes:</strong> también se registran datos de comportamiento durante el test: tiempo de respuesta, veces que reproduces un audio, cambios de opción antes de confirmar, tipo de dispositivo (celular, tableta o computadora) y ancho de pantalla. No se usan la cámara ni el micrófono, y no se guarda tu IP.</li>
   <li><strong>Uso de los datos:</strong> solo con fines académicos y de investigación, de forma agrupada.</li>
   <li><strong>Riesgos:</strong> no hay riesgos conocidos más allá del tiempo que dediques al test.</li>
 </ul>
