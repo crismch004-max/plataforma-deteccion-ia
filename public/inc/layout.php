@@ -19,9 +19,9 @@ function icono(string $nombre, int $tam = 20): string {
     return '<svg class="ico" width="' . $tam . '" height="' . $tam . '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' . $p . '</svg>';
 }
 
-/** Indicador de pasos (1 Consentimiento · 2 Registro · 3 Test · 4 Reporte). */
+/** Indicador de pasos (1 Acceso · 2 Tus datos · 3 Test · 4 Reporte). */
 function pasos_barra(int $activo): void {
-    $n = ['Consentimiento', 'Registro', 'Test', 'Reporte']; ?>
+    $n = ['Acceso', 'Tus datos', 'Test', 'Reporte']; ?>
   <ol class="stepper" aria-label="Pasos del estudio">
   <?php foreach ($n as $i => $t): $k = $i + 1; ?>
     <li class="<?= $k < $activo ? 'hecho' : ($k === $activo ? 'activo' : '') ?>"<?= $k === $activo ? ' aria-current="step"' : '' ?>><span class="num"><?= $k ?></span><span class="txt"><?= e($t) ?></span></li>
@@ -62,7 +62,10 @@ function cabecera(string $titulo, bool $envolver = true): void { $GLOBALS['_envu
         <button class="btn btn-outline-dark btn-sm" type="submit">Cerrar sesión</button>
       </form>
     <?php else: ?>
-      <span class="etiqueta-estudio">Estudio ESPE · Grupo 6</span>
+      <span class="d-flex align-items-center gap-3">
+        <span class="etiqueta-estudio">Estudio ESPE · Grupo 6</span>
+        <?php if (function_exists('token_form')): ?><a class="btn btn-outline-dark btn-sm" href="ingresar.php">Iniciar sesión</a><?php endif; ?>
+      </span>
     <?php endif; ?>
   </div></header>
   <main id="contenido" class="container py-4" tabindex="-1" style="max-width:1100px">

@@ -188,3 +188,9 @@ fieldset .form-check:has(input:focus-visible) { outline: 3px solid var(--azul); 
 .columnas .col-barra { display: block; width: min(64px, 80%); background: var(--azul); border-radius: .6rem .6rem .25rem .25rem; min-height: 4px; }
 .columnas .col-barra.mal { background: var(--error); }
 .columnas .etq { font-size: .82rem; color: #64748b; text-align: center; }
+
+/* Pestañas de la pantalla de acceso */
+.pestanas { display: grid; grid-template-columns: 1fr 1fr; gap: .35rem; background: #f1f5f9; border-radius: .85rem; padding: .3rem; margin-bottom: 1.5rem; }
+.pestanas a { text-align: center; text-decoration: none; font-weight: 600; color: #475569; border-radius: .65rem; padding: .6rem; }
+.pestanas a.activa { background: #fff; color: var(--azul-oscuro); box-shadow: 0 2px 6px rgba(15, 23, 42, .1); }
+.barra a.btn { gap: 0; font-weight: 600; }

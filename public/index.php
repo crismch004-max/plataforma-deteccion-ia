@@ -5,7 +5,7 @@
     <h1>¿Puedes distinguir lo real de lo generado con inteligencia artificial?</h1>
     <p class="lead-p">Descubre qué tan bien reconoces imágenes y audios creados con IA y qué tan seguro estás de tus respuestas. Al final recibes tu resultado con la respuesta correcta de cada ítem.</p>
     <div class="d-flex flex-wrap align-items-center gap-3 mb-4">
-      <a class="btn btn-primary btn-lg" href="consentimiento.php">Comenzar el test <?= icono('flecha', 18) ?></a>
+      <a class="btn btn-primary btn-lg" href="ingresar.php?modo=crear">Comenzar el test <?= icono('flecha', 18) ?></a>
       <span class="aparte"><?= icono('reloj', 16) ?> 10 a 15 min · Voluntario y sin datos personales</span>
     </div>
     <p>¿Ya participaste antes? <a href="ingresar.php">Iniciar sesión</a></p>
