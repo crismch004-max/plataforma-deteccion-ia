@@ -1,5 +1,6 @@
 <?php
-session_start();
+require __DIR__ . '/inc/sesion.php';
+sesion_participante();
 require __DIR__ . '/inc/layout.php';
 $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -20,7 +21,7 @@ cabecera('Consentimiento informado', false); ?>
   <div class="info-fila"><span class="info-ico"><?= icono('ojo') ?></span><div><strong>Qué datos se guardan</strong>
     Edad, nivel educativo, familiaridad con la IA, tus respuestas y datos de cómo respondes: el tiempo que tardas, las veces que reproduces un audio, los cambios de opción antes de confirmar, el tipo de dispositivo (celular, tableta o computadora) y el ancho de pantalla.</div></div>
   <div class="info-fila"><span class="info-ico"><?= icono('no') ?></span><div><strong>Qué no se guarda</strong>
-    Nombre, correo, cédula ni IP. No se usan la cámara ni el micrófono. Se te asigna un código anónimo y los datos se usan solo con fines académicos, de forma agrupada. No hay riesgos conocidos más allá del tiempo que dediques al test.</div></div>
+    Nombre, correo, cédula ni IP. No se usan la cámara ni el micrófono. Crearás un usuario (sin tu nombre real) y una contraseña, que se guarda cifrada, solo para poder volver; se te asigna un código y los datos se usan solo con fines académicos, de forma agrupada. No hay riesgos conocidos más allá del tiempo que dediques al test.</div></div>
 
   <?php if ($error): ?><div class="alert alert-danger" role="alert"><?= e($error) ?></div><?php endif; ?>
   <form method="post">

@@ -56,7 +56,14 @@ function cabecera(string $titulo, bool $envolver = true): void { $GLOBALS['_envu
       </span>
       <span>Detecta la IA</span>
     </a>
-    <span class="etiqueta-estudio">Estudio ESPE · Grupo 6</span>
+    <?php if (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['participante_id']) && function_exists('token_form')): ?>
+      <form method="post" action="salir.php" class="m-0">
+        <input type="hidden" name="token" value="<?= e(token_form()) ?>">
+        <button class="btn btn-outline-dark btn-sm" type="submit">Cerrar sesión</button>
+      </form>
+    <?php else: ?>
+      <span class="etiqueta-estudio">Estudio ESPE · Grupo 6</span>
+    <?php endif; ?>
   </div></header>
   <main id="contenido" class="container py-4" tabindex="-1" style="max-width:1100px">
   <?php if ($envolver): ?><div class="panel"><?php endif; ?>

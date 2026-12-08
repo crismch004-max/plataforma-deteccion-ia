@@ -47,3 +47,8 @@ ALTER TABLE items ADD COLUMN IF NOT EXISTS pista   TEXT;
 ALTER TABLE items ADD COLUMN IF NOT EXISTS marca_x SMALLINT;
 ALTER TABLE items ADD COLUMN IF NOT EXISTS marca_y SMALLINT;
 ALTER TABLE items ADD COLUMN IF NOT EXISTS marca_r SMALLINT;
+
+-- Login del participante (para volver en otra ronda). La contraseña se guarda cifrada (password_hash).
+ALTER TABLE participantes ADD COLUMN IF NOT EXISTS usuario       VARCHAR(20);
+ALTER TABLE participantes ADD COLUMN IF NOT EXISTS password_hash VARCHAR(255);
+CREATE UNIQUE INDEX IF NOT EXISTS participantes_usuario_uk ON participantes (usuario);

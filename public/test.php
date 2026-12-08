@@ -1,10 +1,11 @@
 <?php
-session_start();
+require __DIR__ . '/inc/sesion.php';
+sesion_participante();
 require __DIR__ . '/inc/layout.php';
 require __DIR__ . '/inc/db.php';
 require __DIR__ . '/inc/test.php';
 
-if (empty($_SESSION['participante_id'])) { header('Location: index.php'); exit; }
+if (empty($_SESSION['participante_id'])) { header('Location: ingresar.php'); exit; }
 $pid = (int) $_SESSION['participante_id'];
 $error = '';
 

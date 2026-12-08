@@ -1,4 +1,4 @@
-<?php require __DIR__ . '/inc/layout.php'; cabecera('Inicio', false); ?>
+<?php require __DIR__ . '/inc/sesion.php'; sesion_participante(); require __DIR__ . '/inc/layout.php'; cabecera('Inicio', false); ?>
 <section class="portada row align-items-center g-4 g-lg-5 py-lg-4">
   <div class="col-lg-6">
     <span class="etiqueta"><?= icono('ok', 16) ?> Estudio académico · ESPE</span>
@@ -6,8 +6,9 @@
     <p class="lead-p">Descubre qué tan bien reconoces imágenes y audios creados con IA y qué tan seguro estás de tus respuestas. Al final recibes tu resultado con la respuesta correcta de cada ítem.</p>
     <div class="d-flex flex-wrap align-items-center gap-3 mb-4">
       <a class="btn btn-primary btn-lg" href="consentimiento.php">Comenzar el test <?= icono('flecha', 18) ?></a>
-      <span class="aparte"><?= icono('reloj', 16) ?> 10 a 15 min · Anónimo y voluntario</span>
+      <span class="aparte"><?= icono('reloj', 16) ?> 10 a 15 min · Voluntario y sin datos personales</span>
     </div>
+    <p>¿Ya participaste antes? <a href="ingresar.php">Iniciar sesión</a></p>
     <dl class="cifras">
       <div><dt>20</dt><dd>ítems entre imágenes y audios</dd></div>
       <div><dt>5</dt><dd>niveles de confianza</dd></div>
