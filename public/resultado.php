@@ -53,6 +53,15 @@ if ($alta_n > 0 && $baja_n > 0) {
 else { $lectura = 'Casi siempre respondiste con mucha seguridad.'; }
 $pct_total = $total ? (int) round($aciertos / $total * 100) : 0;
 $pt = function (int $ok, int $n): int { return $n ? (int) round($ok / $n * 100) : 0; };
+// Detalle de "muy seguro y equivocado": cuáles fueron y en qué dirección falló.
+$errores_seguros = [];
+$tomo_real = 0; $tomo_ia = 0;      // tomó como real algo de IA / tomó como IA algo real
+foreach ($filas as $n => $f) {
+    if ((int) $f['confianza'] >= 4 && !$f['acierto']) {
+        $errores_seguros[$n + 1] = $f;
+        if ($f['etiqueta'] === 'ia') { $tomo_real++; } else { $tomo_ia++; }
+    }
+}
 cabecera('Tu resultado', false); ?>
 <?php pasos_barra(4); ?>
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-3">
@@ -83,26 +92,30 @@ cabecera('Tu resultado', false); ?>
     <p class="tarjeta-titulo">Muy seguro y equivocado</p>
     <div class="gran"><?= $sobreconfianza ?><span> <?= $sobreconfianza === 1 ? 'vez' : 'veces' ?></span></div>
     <p class="mb-0 small"><?= $alta_n > 0 ? 'Entre las ' . $alta_n . ' respuesta' . ($alta_n === 1 ? '' : 's') . ' en que estuviste bastante o totalmente seguro.' : 'No respondiste con mucha seguridad.' ?></p>
+    <?php if ($sobreconfianza > 0): ?><a class="fw-semibold small" href="#seguros">Ver cuáles fueron</a><?php endif; ?>
   </div></div>
 </div>
 
 <div class="row g-3 mb-4">
   <div class="col-lg-8"><div class="tarjeta h-100">
     <p class="tarjeta-titulo">Tu confianza frente a tus aciertos</p>
-    <p class="nota-ejemplo">Porcentaje de aciertos en cada nivel de seguridad que indicaste. Si tu confianza es una buena guía, las columnas son más altas hacia la derecha.</p>
-    <ul class="columnas" aria-label="Porcentaje de aciertos según tu nivel de confianza">
+    <p class="nota-ejemplo">Después de cada respuesta indicaste qué tan seguro estabas (1 a 5). Cada columna muestra, de las respuestas que diste con ese nivel, qué porcentaje fue correcto. Si tu seguridad es una buena guía, las columnas crecen hacia la derecha.</p>
+    <ul class="columnas" aria-label="Porcentaje de aciertos según tu nivel de seguridad">
     <?php foreach ($cal as $nivel => [$ok, $nn]): $p = $pt($ok, $nn); $mal = $nn > 0 && $nivel >= 4 && $p < 50; ?>
       <li>
         <span class="valor"><?= $nn ? $p . ' %' : '—' ?></span>
-        <span class="col-area" aria-hidden="true"><span class="col-barra<?= $mal ? ' mal' : '' ?>" style="height:<?= $p ?>%"></span></span>
-        <span class="etq">Seguridad <?= $nivel ?></span>
-        <span class="visually-hidden"><?= e($nombres_conf[$nivel]) ?>: <?= $nn ? "$ok aciertos de $nn respuestas" : 'sin respuestas' ?></span>
+        <span class="col-area" aria-hidden="true"><?php if ($nn): ?><span class="col-barra<?= $mal ? ' mal' : '' ?>" style="height:<?= $p ?>%"></span><?php endif; ?></span>
+        <span class="etq"><strong><?= $nivel ?></strong> · <?= e($nombres_conf[$nivel]) ?></span>
+        <span class="detalle"><?= $nn ? $ok . ' de ' . $nn . ($nn === 1 ? ' correcta' : ' correctas') : 'No usaste este nivel' ?></span>
       </li>
     <?php endforeach; ?>
     </ul>
     <div class="aviso-calib mt-3" role="note">
-      <?php if ($alta_n > 0): ?><strong>Muy seguro y equivocado: <?= $sobreconfianza ?> <?= $sobreconfianza === 1 ? 'vez' : 'veces' ?>.</strong> <?php endif; ?>
-      <?= e($lectura) ?> <span class="nota-ejemplo">Con solo 20 respuestas es una referencia, no una medida exacta.</span>
+      <ul class="mb-2">
+        <?php if ($alta_n > 0): ?><li><strong>Cuando estabas seguro (4 o 5):</strong> acertaste <?= $alta_ok ?> de <?= $alta_n ?> (<?= $pt($alta_ok, $alta_n) ?> %).</li><?php endif; ?>
+        <?php if ($baja_n > 0): ?><li><strong>Cuando dudabas (1 a 3):</strong> acertaste <?= $baja_ok ?> de <?= $baja_n ?> (<?= $pt($baja_ok, $baja_n) ?> %).</li><?php endif; ?>
+      </ul>
+      <p class="mb-0"><?= e($lectura) ?> <span class="nota-ejemplo">Con solo 20 respuestas es una referencia, no una medida exacta.</span></p>
     </div>
   </div></div>
   <div class="col-lg-4"><div class="tarjeta h-100" id="guia">
@@ -115,6 +128,36 @@ cabecera('Tu resultado', false); ?>
       <li><?= icono('ok', 18) ?> Haz una pregunta que solo la persona real sabría responder.</li>
     </ul>
   </div></div>
+</div>
+
+<div class="tarjeta mb-4" id="seguros">
+  <h2 class="tarjeta-titulo">Muy seguro y equivocado: ¿en cuáles?</h2>
+  <?php if (!$errores_seguros): ?>
+    <p class="mb-0">Cuando marcaste seguridad 4 o 5 no te equivocaste en ninguna respuesta.</p>
+  <?php else: ?>
+    <p>Son las <?= count($errores_seguros) ?> respuestas en las que marcaste seguridad 4 o 5 y fallaste.</p>
+    <ul>
+      <?php if ($tomo_real): ?><li><strong><?= $tomo_real ?></strong> <?= $tomo_real === 1 ? 'vez diste por real algo generado' : 'veces diste por real algo generado' ?> con IA. <strong>Es el error más riesgoso:</strong> así funciona un engaño, porque no se siente la necesidad de verificar.</li><?php endif; ?>
+      <?php if ($tomo_ia): ?><li><strong><?= $tomo_ia ?></strong> <?= $tomo_ia === 1 ? 'vez diste por generado' : 'veces diste por generado' ?> con IA algo que era real.</li><?php endif; ?>
+    </ul>
+    <div class="revision-grid">
+    <?php foreach ($errores_seguros as $num => $f): ?>
+      <article class="revision">
+        <h3 class="h6 mb-2">Ítem <?= $num ?> · <?= $f['tipo'] === 'imagen' ? 'Imagen' : 'Audio' ?></h3>
+        <?php if ($f['tipo'] === 'imagen'): ?>
+          <img class="miniatura" src="items/<?= rawurlencode($f['archivo']) ?>" alt="Imagen del ítem <?= $num ?>" loading="lazy">
+        <?php else: ?>
+          <audio class="w-100" controls preload="none" src="items/<?= rawurlencode($f['archivo']) ?>" aria-label="Volver a escuchar el audio del ítem <?= $num ?>"></audio>
+        <?php endif; ?>
+        <dl class="comparacion">
+          <dt>Dijiste</dt><dd><?= e(etiqueta_texto($f['respuesta'])) ?></dd>
+          <dt>Era</dt><dd><?= e(etiqueta_texto($f['etiqueta'])) ?></dd>
+          <dt>Tu seguridad</dt><dd><?= (int) $f['confianza'] ?> · <?= e($nombres_conf[(int) $f['confianza']]) ?></dd>
+        </dl>
+      </article>
+    <?php endforeach; ?>
+    </div>
+  <?php endif; ?>
 </div>
 
 <div class="tarjeta mb-4">
