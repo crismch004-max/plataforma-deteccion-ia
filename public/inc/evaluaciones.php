@@ -31,6 +31,7 @@ function evaluacion_activa(PDO $pdo, int $usuario_id): ?int {
 
 function obtener_o_crear_evaluacion(PDO $pdo, int $usuario_id, int $participante_id): int {
     if ($id = evaluacion_activa($pdo, $usuario_id)) return $id;
+    sincronizar_banco_auto($pdo);   // incorpora los archivos nuevos de public/items/ antes de armar el test
     $st = $pdo->prepare('INSERT INTO evaluaciones (usuario_id, participante_id) VALUES (?, ?)
                          ON CONFLICT (usuario_id) WHERE finalizada_en IS NULL DO NOTHING RETURNING id');
     $st->execute([$usuario_id, $participante_id]);
