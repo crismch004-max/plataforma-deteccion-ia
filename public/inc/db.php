@@ -31,6 +31,7 @@ function db(): PDO {
 }
 
 function mensaje_error_bd(Throwable $ex, string $generico): string {
+    if (getenv('DEBUG_ERRORES') === '1') return get_class($ex) . ': ' . $ex->getMessage();
     $local = in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true);
     if (!$local) return $generico;
     $m = $ex->getMessage();
