@@ -29,15 +29,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             try {
                 $pdo = db();
                 $pdo->beginTransaction();
+                $paso = 'crear_usuario';
                 $cuenta = $completar ? $u : crear_usuario($pdo, $usuario, $clave);
                 if (!$cuenta) {
                     $pdo->rollBack();
                     $errores['usuario'] = 'Ese nombre de usuario ya está en uso. Elige otro.';
-                } elseif (!($participante = crear_participante($pdo, $perfil))) {
+                } elseif (($paso = 'crear_participante') && !($participante = crear_participante($pdo, $perfil))) {
                     $pdo->rollBack();
                     $errores['general'] = 'No se pudo generar el código. Intenta de nuevo.';
                 } else {
+                    $paso = 'enlazar';
                     $pdo->prepare('UPDATE usuarios SET participante_id = ? WHERE id = ?')->execute([$participante['id'], $cuenta['id']]);
+                    $paso = 'commit';
                     $pdo->commit();
                     $cuenta['participante_id'] = $participante['id'];
                     $cuenta['codigo'] = $participante['codigo'];
@@ -52,7 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             } catch (Throwable $ex) {
                 if (isset($pdo) && $pdo->inTransaction()) $pdo->rollBack();
-                error_log($ex->getMessage());
+                error_log('crear-cuenta, paso ' . ($paso ?? 'conexion') . ': ' . get_class($ex) . ' ' . $ex->getMessage());
                 $errores['general'] = mensaje_error_bd($ex, 'No se pudo crear la cuenta en este momento. Intenta de nuevo en unos minutos.');
             }
         }
