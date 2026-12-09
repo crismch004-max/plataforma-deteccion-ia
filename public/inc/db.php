@@ -6,18 +6,24 @@ function db(): PDO {
     if (!$url && is_file(__DIR__ . '/config.local.php')) {
         $url = ((array) require __DIR__ . '/config.local.php')['url'] ?? '';
     }
-    if (!$url) {
-        throw new RuntimeException('Falta la cadena de conexión de la base de datos (DATABASE_URL).');
+    if ($url) {
+        $p = parse_url($url);
+        if (!$p || empty($p['host']) || empty($p['path'])) {
+            throw new RuntimeException('La cadena de conexión (DATABASE_URL) no es válida.');
+        }
+        parse_str($p['query'] ?? '', $opciones);
+        $ssl = in_array($opciones['sslmode'] ?? '', ['disable', 'prefer', 'require', 'verify-ca', 'verify-full'], true) ? $opciones['sslmode'] : 'require';
+        $dsn = sprintf('pgsql:host=%s;port=%d;dbname=%s;sslmode=%s',
+            $p['host'], $p['port'] ?? 5432, ltrim($p['path'], '/'), $ssl);
+        $user = urldecode($p['user'] ?? '');
+        $pass = urldecode($p['pass'] ?? '');
+    } else {
+        $dsn = sprintf('pgsql:host=%s;port=%s;dbname=%s',
+            getenv('DB_HOST') ?: 'localhost', getenv('DB_PORT') ?: '5432', getenv('DB_NAME') ?: 'postgres');
+        $user = getenv('DB_USER') ?: 'postgres';
+        $pass = getenv('DB_PASS') ?: '';
     }
-    $p = parse_url($url);
-    if (!$p || empty($p['host']) || empty($p['path'])) {
-        throw new RuntimeException('La cadena de conexión (DATABASE_URL) no es válida.');
-    }
-    parse_str($p['query'] ?? '', $opciones);
-    $ssl = in_array($opciones['sslmode'] ?? '', ['disable', 'prefer', 'require', 'verify-ca', 'verify-full'], true) ? $opciones['sslmode'] : 'require';
-    $dsn = sprintf('pgsql:host=%s;port=%d;dbname=%s;sslmode=%s',
-        $p['host'], $p['port'] ?? 5432, ltrim($p['path'], '/'), $ssl);
-    $pdo = new PDO($dsn, urldecode($p['user'] ?? ''), urldecode($p['pass'] ?? ''), [
+    $pdo = new PDO($dsn, $user, $pass, [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
     ]);
