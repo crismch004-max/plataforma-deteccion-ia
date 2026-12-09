@@ -76,6 +76,30 @@ function sincronizar_banco(PDO $pdo): array {
     return $res;
 }
 
+/** ¿Las carpetas y la tabla items difieren? (archivo nuevo, borrado, renombrado o con otra etiqueta) */
+function banco_necesita_sincronizar(PDO $pdo, array $archivos): bool {
+    $bd = [];
+    foreach ($pdo->query('SELECT codigo, tipo, etiqueta, archivo, activo FROM items')->fetchAll() as $f) { $bd[$f['codigo']] = $f; }
+    foreach ($archivos as $codigo => $a) {
+        $f = $bd[$codigo] ?? null;
+        if (!$f || !$f['activo'] || $f['archivo'] !== $a['archivo'] || $f['tipo'] !== $a['tipo'] || $f['etiqueta'] !== $a['etiqueta']) return true;
+    }
+    foreach ($bd as $codigo => $f) {
+        if ($f['activo'] && !isset($archivos[$codigo])) return true;
+    }
+    return false;
+}
+
+/** Sincroniza el banco con las carpetas solo si cambió algo. Nunca interrumpe al participante: si falla, lo registra y sigue. */
+function sincronizar_banco_auto(PDO $pdo): void {
+    try {
+        [$archivos] = archivos_del_banco();
+        if ($archivos && banco_necesita_sincronizar($pdo, $archivos)) { sincronizar_banco($pdo); }
+    } catch (Throwable $ex) {
+        error_log('Sincronización automática del banco: ' . $ex->getMessage());
+    }
+}
+
 function resumen_banco(PDO $pdo): array {
     $filas = $pdo->query('SELECT tipo, etiqueta, COUNT(*) AS n FROM items WHERE activo GROUP BY tipo, etiqueta')->fetchAll();
     $r = [];
@@ -92,15 +116,26 @@ function mezclar(array $lista): array {
 }
 
 function crear_plan_evaluacion(PDO $pdo, int $evaluacion_id): int {
+    $st = $pdo->prepare('SELECT usuario_id FROM evaluaciones WHERE id = ?');
+    $st->execute([$evaluacion_id]);
+    $usuario_id = (int) $st->fetchColumn();
+
+    // Dentro de cada tipo y etiqueta se prefieren los ítems que esta persona aún no ha visto en otras evaluaciones
+    // (los archivos nuevos incluidos); entre los que empatan, el orden es aleatorio.
     $ids = [];
-    $st = $pdo->prepare('SELECT id FROM items WHERE activo AND tipo = ? AND etiqueta = ? ORDER BY random() LIMIT ?');
+    $st = $pdo->prepare('SELECT i.id FROM items i
+                         WHERE i.activo AND i.tipo = :tipo AND i.etiqueta = :etiqueta
+                         ORDER BY (SELECT COUNT(*) FROM evaluacion_items ei JOIN evaluaciones ev ON ev.id = ei.evaluacion_id
+                                   WHERE ei.item_id = i.id AND ev.usuario_id = :usuario), random()
+                         LIMIT :cantidad');
     foreach (banco_config()['tipos'] as $tipo => $t) {
         $mitad = intdiv($t['por_test'], 2);
         foreach (['ia' => $mitad, 'real' => $t['por_test'] - $mitad] as $etiqueta => $cantidad) {
             if ($cantidad < 1) continue;
-            $st->bindValue(1, $tipo);
-            $st->bindValue(2, $etiqueta);
-            $st->bindValue(3, $cantidad, PDO::PARAM_INT);
+            $st->bindValue(':tipo', $tipo);
+            $st->bindValue(':etiqueta', $etiqueta);
+            $st->bindValue(':usuario', $usuario_id, PDO::PARAM_INT);
+            $st->bindValue(':cantidad', $cantidad, PDO::PARAM_INT);
             $st->execute();
             foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $id) { $ids[] = (int) $id; }
         }
