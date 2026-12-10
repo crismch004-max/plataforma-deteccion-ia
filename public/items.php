@@ -5,9 +5,11 @@ require __DIR__ . '/inc/layout.php';
 require __DIR__ . '/inc/db.php';
 require __DIR__ . '/inc/banco.php';
 require __DIR__ . '/inc/test.php';
+require __DIR__ . '/inc/admin.php';
 
 $clave = getenv('ADMIN_KEY');
-if (!$clave || !hash_equals($clave, $_GET['k'] ?? '')) {
+$con_clave = $clave && hash_equals($clave, $_GET['k'] ?? '');
+if (!$con_clave && !admin_ok()) {
     http_response_code(403);
     cabecera('Acceso restringido'); ?>
     <h1 class="h3">Acceso restringido</h1>
@@ -53,7 +55,7 @@ cabecera('Ítems cargados'); ?>
       <tr><td><?= e($tipo) ?></td><td><code>items/<?= e($t['carpeta']) ?>/</code></td><td><?= (int) ($resumen[$tipo]['ia'] ?? 0) ?></td><td><?= (int) ($resumen[$tipo]['real'] ?? 0) ?></td><td><?= (int) $t['por_test'] ?></td></tr>
     <?php endforeach; ?>
     </tbody></table></div>
-  <form method="post" action="items.php?k=<?= e(urlencode($_GET['k'])) ?>">
+  <form method="post" action="items.php<?= $con_clave ? '?k=' . e(urlencode($_GET['k'])) : '' ?>">
     <button class="btn btn-primary" type="submit">Sincronizar banco con las carpetas</button>
   </form>
 </div>

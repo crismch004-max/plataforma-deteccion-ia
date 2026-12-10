@@ -1,0 +1,164 @@
+<?php
+// Panel del investigador: acceso con ADMIN_KEY, métricas descriptivas y exportación a .csv.
+require __DIR__ . '/inc/layout.php';
+require __DIR__ . '/inc/db.php';
+require __DIR__ . '/inc/admin.php';
+require __DIR__ . '/inc/analitica.php';
+
+admin_sesion();
+$error = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $accion = $_POST['accion'] ?? '';
+    if (!csrf_valido()) {
+        $error = 'La sesión expiró. Intenta de nuevo.';
+    } elseif ($accion === 'entrar') {
+        $clave = getenv('ADMIN_KEY');
+        if (!$clave) { $error = 'El acceso de administrador no está configurado en el servidor.'; }
+        elseif (hash_equals($clave, (string) ($_POST['clave'] ?? ''))) {
+            session_regenerate_id(true); $_SESSION['admin'] = true; header('Location: admin.php'); exit;
+        } else { usleep(800000); $error = 'Clave incorrecta.'; }      // pausa para frenar intentos repetidos
+    } elseif ($accion === 'salir') {
+        $_SESSION = []; session_destroy(); header('Location: admin.php'); exit;
+    }
+}
+
+if (!admin_ok()) {
+    cabecera('Acceso del investigador'); ?>
+    <h1 class="h3">Acceso del investigador</h1>
+    <p>Esta página es solo para el equipo investigador.</p>
+    <?php if ($error): ?><div class="alert alert-danger" role="alert"><?= e($error) ?></div><?php endif; ?>
+    <form method="post" style="max-width:420px">
+      <input type="hidden" name="accion" value="entrar">
+      <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
+      <div class="mb-3">
+        <label class="form-label" for="clave">Clave de administrador</label>
+        <input class="form-control" type="password" id="clave" name="clave" autocomplete="current-password" required>
+      </div>
+      <button class="btn btn-primary" type="submit">Entrar</button>
+      <a class="btn btn-outline-dark" href="index.php">Volver al inicio</a>
+    </form>
+    <?php pie(); exit;
+}
+
+function barra(?int $pct): string {
+    if ($pct === null) { return 'Sin respuestas'; }
+    return '<div class="d-flex align-items-center gap-2"><div class="calib-barra flex-grow-1" aria-hidden="true"><span style="width:' . $pct . '%"></span></div><strong>' . $pct . ' %</strong></div>';
+}
+
+/** Tabla de aciertos por grupo: $datos = [etiqueta => [aciertos, respuestas]]. */
+function tabla_aciertos(string $caption, string $columna, array $datos): void { ?>
+  <div class="table-responsive"><table class="table calib align-middle">
+    <caption><?= e($caption) ?></caption>
+    <thead><tr><th scope="col"><?= e($columna) ?></th><th scope="col">Respuestas</th><th scope="col">Aciertos</th><th scope="col">Porcentaje</th></tr></thead>
+    <tbody>
+    <?php foreach ($datos as $nombre => [$ok, $n]): ?>
+      <tr><th scope="row"><?= e((string) $nombre) ?></th><td><?= $n ?></td><td><?= $n ? "$ok de $n" : '—' ?></td><td><?= barra(pct_a($ok, $n)) ?></td></tr>
+    <?php endforeach; ?>
+    </tbody></table></div>
+<?php }
+
+$error_db = ''; $r = null;
+try {
+    $pdo = db();
+    require_once __DIR__ . '/inc/banco.php';
+    $total_items = items_por_test();
+    $r = resumen(dataset($pdo), $total_items);
+} catch (Throwable $ex) {
+    error_log($ex->getMessage());
+    $error_db = 'No se pudo leer la base de datos.';
+}
+$nombres_etq = ['ia' => 'Generado por IA', 'real' => 'Real'];
+
+cabecera('Panel del investigador'); ?>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h1 class="h3 mb-0">Panel del investigador</h1>
+  <form method="post" class="m-0">
+    <input type="hidden" name="accion" value="salir"><input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
+    <button class="btn btn-outline-dark" type="submit">Cerrar sesión</button>
+  </form>
+</div>
+
+<?php if ($error_db): ?><div class="alert alert-danger" role="alert"><?= e($error_db) ?></div>
+<?php elseif ($r['respuestas'] === 0): ?><div class="alert alert-info" role="status">Aún no hay respuestas registradas.</div>
+<?php else: ?>
+<p class="d-flex flex-wrap gap-2">
+  <a class="btn btn-primary" href="admin_csv.php?t=respuestas">Descargar respuestas (.csv)</a>
+  <a class="btn btn-outline-dark" href="admin_csv.php?t=respuestas&amp;sep=pc">Versión para Excel en español</a>
+  <a class="btn btn-outline-dark" href="admin_csv.php?t=items">Descargar ítems (.csv)</a>
+  <a class="btn btn-outline-dark" href="items.php">Ver ítems cargados</a>
+</p>
+
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-lg-3"><div class="tarjeta-dato"><div class="valor"><?= $r['completos'] ?> / <?= $r['evaluaciones'] ?></div>Evaluaciones terminadas (<?= $r['participantes'] ?> participantes)</div></div>
+  <div class="col-sm-6 col-lg-3"><div class="tarjeta-dato"><div class="valor"><?= $r['respuestas'] ?></div>Respuestas</div></div>
+  <div class="col-sm-6 col-lg-3"><div class="tarjeta-dato"><div class="valor"><?= pct_a($r['ok'], $r['respuestas']) ?> %</div>Acierto global</div></div>
+  <div class="col-sm-6 col-lg-3"><div class="tarjeta-dato"><div class="valor"><?= $r['seguro_n'] ? pct_a($r['seguro_mal'], $r['seguro_n']) . ' %' : '—' ?></div>Errores con confianza 4 o 5</div></div>
+</div>
+<p class="nota-ejemplo">Los datos incluyen a todos los participantes registrados, también a quienes no terminaron. Si hay participantes de prueba, bórralos antes de la recolección real.</p>
+
+<h2 class="h4 mt-4">Aciertos por tipo de contenido</h2>
+<?php tabla_aciertos('Porcentaje de aciertos según el tipo de contenido', 'Tipo', array_combine(array_map(fn($t) => $t === 'imagen' ? 'Imágenes' : 'Audios', array_keys($r['tipo'])), array_values($r['tipo']))); ?>
+<?php tabla_aciertos('Porcentaje de aciertos según tipo y categoría', 'Tipo y categoría', $r['categoria']); ?>
+
+<h2 class="h4 mt-4">Sensibilidad y especificidad</h2>
+<p>Sensibilidad: aciertos al detectar contenido generado por IA. Especificidad: aciertos al reconocer contenido real.</p>
+<?php tabla_aciertos('Aciertos según lo que el contenido realmente era', 'Contenido real', array_combine(
+    array_map(fn($k) => ($k === 'ia' ? 'Generado por IA (sensibilidad)' : 'Real (especificidad)'), array_keys($r['etiqueta'])), array_values($r['etiqueta']))); ?>
+
+<h2 class="h4 mt-4">Dificultad de cada ítem</h2>
+<p>El índice de dificultad es la proporción de aciertos: cuanto más bajo, más difícil fue el ítem. Ordenados del más difícil al más fácil.</p>
+<div class="table-responsive"><table class="table calib align-middle">
+  <caption>Índice de dificultad por ítem</caption>
+  <thead><tr><th scope="col">Ítem</th><th scope="col">Tipo</th><th scope="col">Real o IA</th><th scope="col">Respuestas</th><th scope="col">Aciertos</th></tr></thead>
+  <tbody>
+  <?php foreach ($r['items'] as $cod => $it): ?>
+    <tr><th scope="row"><?= e($cod) ?></th><td><?= $it['tipo'] === 'imagen' ? 'Imagen' : 'Audio' ?> · <?= e($it['categoria']) ?></td><td><?= e($nombres_etq[$it['etiqueta']] ?? $it['etiqueta']) ?></td><td><?= $it['n'] ?></td><td><?= barra(pct_a($it['ok'], $it['n'])) ?></td></tr>
+  <?php endforeach; ?>
+  </tbody></table></div>
+
+<h2 class="h4 mt-4">Calibración de la confianza del grupo</h2>
+<?php tabla_aciertos('Porcentaje de aciertos según el nivel de confianza', 'Confianza', array_combine(
+    ['1 · Nada seguro', '2 · Poco seguro', '3 · Medianamente seguro', '4 · Bastante seguro', '5 · Totalmente seguro'], array_values($r['confianza']))); ?>
+
+<h2 class="h4 mt-4">Tiempos de respuesta</h2>
+<p>
+  Mediana: <strong><?= $r['mediana_s'] === null ? '—' : number_format($r['mediana_s'], 1, ',', '') . ' s' ?></strong>.
+  Tiempos atípicos (menos de 0,5 s o más de 5 min, excluidos del gráfico): <strong><?= $r['atipicos'] ?></strong>.
+</p>
+<?php $max_t = max(1, ...array_values($r['tiempos'])); ?>
+<div class="table-responsive"><table class="table calib align-middle">
+  <caption>Cantidad de respuestas según el tiempo que tardaron</caption>
+  <thead><tr><th scope="col">Tiempo</th><th scope="col">Respuestas</th></tr></thead>
+  <tbody>
+  <?php foreach ($r['tiempos'] as $rango => $n): ?>
+    <tr><th scope="row"><?= e($rango) ?></th><td><div class="d-flex align-items-center gap-2"><div class="calib-barra flex-grow-1" aria-hidden="true"><span style="width:<?= (int) round($n / $max_t * 100) ?>%"></span></div><strong><?= $n ?></strong></div></td></tr>
+  <?php endforeach; ?>
+  </tbody></table></div>
+
+<h2 class="h4 mt-4">Aciertos por grupo de edad</h2>
+<?php tabla_aciertos('Porcentaje de aciertos según el grupo de edad', 'Grupo de edad', $r['edad']); ?>
+
+<h2 class="h4 mt-4">Cambio entre evaluaciones</h2>
+<?php if ($r['cambio_eval']): $c = $r['cambio_eval']; $d = $c['ultima'] - $c['primera']; ?>
+<p>Entre las <strong><?= $c['n'] ?></strong> persona<?= $c['n'] === 1 ? '' : 's' ?> que terminaron al menos dos evaluaciones, el promedio de aciertos pasó de
+  <strong><?= number_format($c['primera'], 1, ',', '') ?> %</strong> en la primera a <strong><?= number_format($c['ultima'], 1, ',', '') ?> %</strong> en la última
+  (<?= ($d >= 0 ? '+' : '−') . number_format(abs($d), 1, ',', '') ?> puntos). Es un cambio de desempeño observado, sin grupo de control: no prueba que la retroalimentación sea la causa.</p>
+<?php else: ?><p class="nota-ejemplo">Aún no hay personas con dos evaluaciones terminadas.</p><?php endif; ?>
+
+<h2 class="h4 mt-4">Comportamiento y perfil</h2>
+<?php if ($r['reprod']) { tabla_aciertos('Aciertos en audios según las veces que se reprodujo', 'Reproducciones', $r['reprod']); } ?>
+<?php if ($r['cambios']) { tabla_aciertos('Aciertos según si cambió de respuesta antes de confirmar', 'Cambios', $r['cambios']); } ?>
+<?php tabla_aciertos('Aciertos según la familiaridad con la IA (1 = nada, 5 = mucho)', 'Familiaridad', $r['familiaridad']); ?>
+
+<h2 class="h4 mt-4">Dispositivos</h2>
+<div class="table-responsive"><table class="table calib align-middle">
+  <caption>Participantes según el dispositivo que usaron</caption>
+  <thead><tr><th scope="col">Dispositivo</th><th scope="col">Participantes</th></tr></thead>
+  <tbody>
+  <?php foreach ($r['dispositivos'] as $d => $n): ?>
+    <tr><th scope="row"><?= e(['movil' => 'Celular', 'tablet' => 'Tableta', 'computadora' => 'Computadora'][$d] ?? $d) ?></th><td><?= $n ?></td></tr>
+  <?php endforeach; ?>
+  </tbody></table></div>
+<p class="nota-ejemplo">Con una muestra pequeña, estos porcentajes son descriptivos y no permiten generalizar.</p>
+<?php endif;
+pie();
