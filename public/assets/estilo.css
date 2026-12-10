@@ -282,3 +282,7 @@ fieldset .form-check:has(input:focus-visible) { outline: 3px solid var(--azul); 
 .modal-consent-cuerpo:focus-visible { outline: 3px solid var(--azul); outline-offset: -3px; }
 .modal-consent-pie { padding: 1rem 1.5rem 1.25rem; border-top: 1px solid var(--borde); background: #f8fafc; }
 body:has(dialog[open]) { overflow: hidden; }
+
+/* Acceso del equipo investigador: esquina inferior izquierda de la pantalla de inicio de sesion */
+.acceso-admin { position: fixed; left: 1rem; bottom: 1rem; display: inline-flex; align-items: center; gap: .4rem; background: #fff; }
+@media (max-width: 800px) { .acceso-admin { position: static; margin-top: 1rem; } }

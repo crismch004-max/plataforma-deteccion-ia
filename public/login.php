@@ -56,5 +56,6 @@ cabecera('Iniciar sesión', false); ?>
   </form>
   <p class="text-center mt-4 mb-0">¿Aún no tienes cuenta? <a href="crear-cuenta.php">Crear una cuenta</a></p>
 </div>
+<a class="btn btn-outline-dark btn-sm acceso-admin" href="admin.php"><?= icono('usuario', 16) ?> Entrar como admin</a>
 <script src="assets/auth.js?v=<?= (int) @filemtime(__DIR__ . '/assets/auth.js') ?>" defer></script>
 <?php pie();
