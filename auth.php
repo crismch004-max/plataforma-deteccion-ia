@@ -83,15 +83,11 @@ function error_clave(string $clave, string $usuario = ''): ?string {
     return null;
 }
 
-function crear_usuario(PDO $pdo, string $usuario, string $clave): ?array {
-    try {
-        $st = $pdo->prepare('INSERT INTO usuarios (usuario, clave_hash) VALUES (?, ?) RETURNING id');
-        $st->execute([$usuario, password_hash($clave, PASSWORD_DEFAULT)]);
-        return ['id' => (int) $st->fetchColumn(), 'usuario' => $usuario, 'participante_id' => 0, 'codigo' => ''];
-    } catch (PDOException $ex) {
-        if ($ex->getCode() === '23505') return null;
-        throw $ex;
-    }
+// Cada registro es una cuenta nueva: la base genera su ID. El nombre puede repetirse, así que no se comprueba.
+function crear_usuario(PDO $pdo, string $usuario, string $clave): array {
+    $st = $pdo->prepare('INSERT INTO usuarios (usuario, clave_hash) VALUES (?, ?) RETURNING id');
+    $st->execute([$usuario, password_hash($clave, PASSWORD_DEFAULT)]);
+    return ['id' => (int) $st->fetchColumn(), 'usuario' => $usuario, 'participante_id' => 0, 'codigo' => ''];
 }
 
 /** Enlaza la cuenta (por su ID) con su participante y copia el alias en participantes.usuario. */

@@ -31,10 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->beginTransaction();
                 $paso = 'crear_usuario';
                 $cuenta = $completar ? $u : crear_usuario($pdo, $usuario, $clave);
-                if (!$cuenta) {
-                    $pdo->rollBack();
-                    $errores['usuario'] = 'Ese nombre de usuario ya está en uso. Elige otro.';
-                } elseif (($paso = 'crear_participante') && !($participante = crear_participante($pdo, $perfil))) {
+                if (($paso = 'crear_participante') && !($participante = crear_participante($pdo, $perfil))) {
                     $pdo->rollBack();
                     $errores['general'] = 'No se pudo generar el código. Intenta de nuevo.';
                 } else {
@@ -57,7 +54,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } catch (Throwable $ex) {
                 if (isset($pdo) && $pdo->inTransaction()) $pdo->rollBack();
                 error_log('crear-cuenta, paso ' . ($paso ?? 'conexion') . ': ' . get_class($ex) . ' ' . $ex->getMessage());
-                $errores['general'] = mensaje_error_bd($ex, 'No se pudo crear la cuenta en este momento. Intenta de nuevo en unos minutos.');
+                // Si la base aún tiene el índice de "nombre único", se dice cuál es el problema real.
+                $errores['general'] = preg_match('/(usuarios|participantes)_usuario/', $ex->getMessage())
+                    ? 'La base de datos todavía exige nombres únicos. Falta ejecutar sql/nombres_repetidos.sql.'
+                    : mensaje_error_bd($ex, 'No se pudo crear la cuenta en este momento. Intenta de nuevo en unos minutos.');
             }
         }
     }
