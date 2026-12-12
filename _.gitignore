@@ -1,5 +1,0 @@
-.env
-*.log
-public/inc/config.local.php
-# Resultados locales del análisis de audios (se regeneran con herramientas/analizar_audios.py)
-herramientas/salida_audio/
