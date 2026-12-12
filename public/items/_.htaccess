@@ -1,0 +1,4 @@
+# Acceso directo denegado: los archivos se sirven por media.php (en Render lo aplica el Dockerfile).
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
