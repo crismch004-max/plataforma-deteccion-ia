@@ -138,7 +138,7 @@ function aia_recortar_detalle(PDO $pdo, string $detalle): string {
     return $m[0];
 }
 
-/** Genera un borrador por cada texto. Devuelve [creados, errores]. Respeta el tope mensual de caracteres. */
+/** Genera un borrador por cada texto. Devuelve [creados, errores, ids]. Respeta el tope mensual de caracteres. */
 function aia_generar(PDO $pdo, array $textos, string $idioma, string $voz, string $genero, float $velocidad, float $tono, array $opciones = []): array {
     if (el_es_voz($voz) ? !el_ok() : !aia_google_ok()) throw new RuntimeException('Falta la variable ' . (el_es_voz($voz) ? 'ELEVENLABS_API_KEY' : 'GOOGLE_TTS_API_KEY') . '.');
     if (!preg_match('/^[a-z]{2,3}-[A-Za-z0-9]{2,4}$/', $idioma) || !preg_match('/^[A-Za-z0-9._-]{3,80}$/', $voz)) throw new RuntimeException('Voz o idioma no válidos.');
@@ -147,7 +147,7 @@ function aia_generar(PDO $pdo, array $textos, string $idioma, string $voz, strin
     if ($op) {   // ElevenLabs: se guarda la velocidad realmente enviada (v4 no la admite) y no hay control de tono
         $velocidad = (float) (el_ajustes($op, $velocidad)['speed'] ?? 1.0); $tono = 0.0;
     }
-    $creados = 0; $errores = [];
+    $creados = 0; $errores = []; $ids = [];
     foreach (array_slice($textos, 0, AIA_MAX_LOTE) as $i => $t) {
         if ($op) $t = el_etiquetas($op) . $t;   // la emoción queda escrita en el texto del borrador
         $n = aia_largo($t);
@@ -170,9 +170,9 @@ function aia_generar(PDO $pdo, array $textos, string $idioma, string $voz, strin
         }
         $pdo->prepare('INSERT INTO audio_tts_uso (caracteres, voz) VALUES (?, ?)')->execute([$n, $voz]);
         $pdo->commit();
-        $creados++;
+        $creados++; $ids[] = $nuevo;
     }
-    return [$creados, $errores];
+    return [$creados, $errores, $ids];
 }
 
 // ---------------------------------------------------------------- numeración

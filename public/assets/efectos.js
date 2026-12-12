@@ -41,6 +41,7 @@
           poner(form, PREAJUSTES[boton.dataset.preajuste]);
         }
         mostrar(form);
+        form.dispatchEvent(new Event('change'));   // para que se escuche al momento
       });
     });
   });

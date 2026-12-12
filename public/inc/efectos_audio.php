@@ -151,25 +151,10 @@ function ed_restaurar(PDO $pdo, int $id): void {
     $pdo->prepare('UPDATE audio_borradores SET editado = NULL, edicion = NULL WHERE id = ?')->execute([$id]);
 }
 
-/** Formulario de edición de un borrador (un bloque desplegable). */
-function ed_editor(array $b, bool $abierto): void {
-    $id = (int) $b['id'];
-    $p = ed_params(json_decode((string) ($b['edicion'] ?? ''), true) ?: []);
-    $modificado = !empty($b['edicion']);
-    $url = 'admin_banco_audios.php?borrador=' . $id;
+/** Controles de sonido (van dentro del formulario de efectos). Cada cambio se aplica al momento (assets/estudio.js). */
+function ed_controles(array $p): void {
     $grupos = ['Ruido de fondo' => ['ruido_nivel'], 'Frecuencias' => ['corte_bajo', 'corte_alto'], 'Calidad del sonido' => ['graves', 'medios', 'agudos', 'volumen', 'compresion'], 'Naturalidad de la voz' => ['tono', 'velocidad', 'eco']];
     ?>
-<details class="border-top pt-2 mt-2" id="editar-<?= $id ?>"<?= $abierto ? ' open' : '' ?>>
-  <summary class="fw-semibold">Editar antes de aprobar</summary>
-  <div class="row g-3 my-1">
-    <div class="col-md-6"><div class="small fw-semibold">Original</div><audio controls preload="none" src="<?= e($url) ?>" class="w-100"></audio></div>
-    <div class="col-md-6"><div class="small fw-semibold">Modificado</div>
-      <?php if ($modificado): ?><audio controls preload="none" src="<?= e($url . '&v=editado&h=' . md5((string) $b['edicion'] . ($b['marca'] ?? ''))) ?>" class="w-100"></audio>
-        <div class="small text-muted"><?= e(ed_resumen($p)) ?></div>
-      <?php else: ?><p class="small text-muted mb-0">Todavía no hay cambios. Ajusta los controles y pulsa «Previsualizar».</p><?php endif; ?></div>
-  </div>
-  <form method="post" class="form-efectos">
-    <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="borrador" value="<?= $id ?>">
     <div class="d-flex flex-wrap gap-2 mb-3">
       <span class="small align-self-center">Punto de partida:</span>
       <?php foreach (['nota' => 'Nota de voz', 'llamada' => 'Llamada', 'calle' => 'En la calle', 'sala' => 'En una habitación', 'variar' => 'Variación aleatoria'] as $k => $t): ?>
@@ -180,24 +165,19 @@ function ed_editor(array $b, bool $abierto): void {
       <?php foreach ($grupos as $titulo => $claves): ?>
       <fieldset class="col-md-6"><legend class="fs-6 fw-semibold"><?= e($titulo) ?></legend>
         <?php if ($titulo === 'Ruido de fondo'): ?>
-          <label class="form-label small mb-0" for="ruido_tipo_<?= $id ?>">Tipo de ruido</label>
-          <select class="form-select form-select-sm mb-2" id="ruido_tipo_<?= $id ?>" name="ruido_tipo">
+          <label class="form-label small mb-0" for="ruido_tipo">Tipo de ruido</label>
+          <select class="form-select form-select-sm mb-2" id="ruido_tipo" name="ruido_tipo">
             <?php foreach (ED_RUIDOS as $v => $t): ?><option value="<?= e($v) ?>"<?= $p['ruido_tipo'] === $v ? ' selected' : '' ?>><?= e($t) ?></option><?php endforeach; ?>
           </select>
         <?php endif; ?>
         <?php foreach ($claves as $k): [$tit, $min, $max, $paso, $neutro, $u] = ED_CONTROLES[$k]; ?>
-          <label class="form-label small mb-0 d-flex justify-content-between" for="<?= $k . '_' . $id ?>"><span><?= e($tit) ?></span><output data-para="<?= $k ?>"><?= e($p[$k] . ' ' . $u) ?></output></label>
-          <input type="range" class="form-range" id="<?= $k . '_' . $id ?>" name="<?= $k ?>" min="<?= $min ?>" max="<?= $max ?>" step="<?= $paso ?>" value="<?= $p[$k] ?>" data-neutro="<?= $neutro ?>" data-unidad="<?= e($u) ?>">
+          <label class="form-label small mb-0 d-flex justify-content-between" for="ed_<?= $k ?>"><span><?= e($tit) ?></span><output data-para="<?= $k ?>"><?= e($p[$k] . ' ' . $u) ?></output></label>
+          <input type="range" class="form-range" id="ed_<?= $k ?>" name="<?= $k ?>" min="<?= $min ?>" max="<?= $max ?>" step="<?= $paso ?>" value="<?= $p[$k] ?>" data-neutro="<?= $neutro ?>" data-unidad="<?= e($u) ?>">
         <?php endforeach; ?>
       </fieldset>
       <?php endforeach; ?>
     </div>
-    <div class="form-check"><input class="form-check-input" type="checkbox" name="nota_voz" value="1" id="nota_<?= $id ?>"<?= $p['nota_voz'] ? ' checked' : '' ?>><label class="form-check-label small" for="nota_<?= $id ?>">Comprimir como nota de voz (Opus 16 kbps)</label></div>
-    <div class="form-check mb-3"><input class="form-check-input" type="checkbox" name="igualar" value="1" id="igualar_<?= $id ?>"<?= $p['igualar'] ? ' checked' : '' ?>><label class="form-check-label small" for="igualar_<?= $id ?>">Igualar el volumen (-20 LUFS)</label></div>
-    <div class="d-flex flex-wrap gap-2">
-      <button class="btn btn-primary btn-sm" type="submit" name="accion" value="previsualizar">Previsualizar cambios</button>
-      <button class="btn btn-outline-danger btn-sm" type="submit" name="accion" value="restaurar"<?= $modificado ? '' : ' disabled' ?>>Restaurar original</button>
-    </div>
-  </form>
-</details>
+    <div class="form-check"><input class="form-check-input" type="checkbox" name="nota_voz" value="1" id="ed_nota"<?= $p['nota_voz'] ? ' checked' : '' ?>><label class="form-check-label small" for="ed_nota">Comprimir como nota de voz (Opus 16 kbps)</label></div>
+    <div class="form-check mb-3"><input class="form-check-input" type="checkbox" name="igualar" value="1" id="ed_igualar"<?= $p['igualar'] ? ' checked' : '' ?>><label class="form-check-label small" for="ed_igualar">Igualar el volumen (-20 LUFS)</label></div>
+    <button class="btn btn-outline-danger btn-sm" type="button" id="restaurar">Restaurar original</button>
 <?php }
