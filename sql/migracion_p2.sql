@@ -1,0 +1,36 @@
+-- Propuesta 2: análisis técnico exploratorio de audios. Idempotente. No modifica tablas existentes.
+-- Los valores los genera herramientas/analizar_audios.py (cargar_analisis_audios.sql). Los audios originales no se alteran:
+-- las columnas de formato describen el archivo original y las acústicas se midieron en una copia normalizada.
+CREATE TABLE IF NOT EXISTS item_audio_analisis (
+    item_id INTEGER PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
+    version_analisis INTEGER,
+    codec TEXT,
+    contenedor TEXT,
+    canales INTEGER,
+    frecuencia_muestreo_hz INTEGER,
+    bitrate_kbps DOUBLE PRECISION,
+    duracion_s DOUBLE PRECISION,
+    lufs_original DOUBLE PRECISION,
+    pico_original_db DOUBLE PRECISION,
+    lra_original DOUBLE PRECISION,
+    f0_mediana_hz DOUBLE PRECISION,
+    f0_media_hz DOUBLE PRECISION,
+    f0_sd_hz DOUBLE PRECISION,
+    f0_p5_hz DOUBLE PRECISION,
+    f0_p95_hz DOUBLE PRECISION,
+    fraccion_sonora DOUBLE PRECISION,
+    hnr_db DOUBLE PRECISION,
+    jitter_local DOUBLE PRECISION,
+    shimmer_local DOUBLE PRECISION,
+    centroide_hz DOUBLE PRECISION,
+    rolloff95_hz DOUBLE PRECISION,
+    rolloff99_hz DOUBLE PRECISION,
+    planitud_espectral_db DOUBLE PRECISION,
+    proporcion_habla DOUBLE PRECISION,
+    pausas_n INTEGER,
+    pausa_media_s DOUBLE PRECISION,
+    silencio_inicial_s DOUBLE PRECISION,
+    silencio_final_s DOUBLE PRECISION,
+    nucleos_por_s_habla DOUBLE PRECISION,
+    analizado_en TIMESTAMPTZ NOT NULL DEFAULT now()
+);
