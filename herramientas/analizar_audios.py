@@ -182,20 +182,36 @@ def figuras(df, carpeta, normalizados):
     fig.tight_layout(); fig.savefig(os.path.join(carpeta, 'espectrogramas.png'), dpi=110); plt.close(fig)
 
 
+TIPOS_SQL = {'version_analisis': 'INTEGER', 'codec': 'TEXT', 'contenedor': 'TEXT', 'canales': 'INTEGER',
+             'frecuencia_muestreo_hz': 'INTEGER', 'pausas_n': 'INTEGER'}   # el resto: DOUBLE PRECISION
+
+
 def sql_carga(df, ruta):
+    """SQL autosuficiente para Neon: crea o completa la tabla si hace falta, carga los resultados y muestra una comprobación."""
     cols = [c for c in df.columns if c not in ('etiqueta', 'codigo')]
-    def v(x):
-        if isinstance(x, str): return "'" + x.replace("'", "''") + "'"
-        if x is None or (isinstance(x, float) and np.isnan(x)): return 'NULL'
-        return repr(round(float(x), 6)) if isinstance(x, (float, np.floating)) else str(int(x))
+    tipo = lambda c: TIPOS_SQL.get(c, 'DOUBLE PRECISION')
+    def v(c, x):
+        t = tipo(c)
+        if t == 'TEXT': return "'" + str(x).replace("'", "''") + "'::text"
+        if x is None or (isinstance(x, float) and np.isnan(x)): return 'NULL::' + t.lower()
+        return (str(int(x)) if t == 'INTEGER' else repr(round(float(x), 6))) + '::' + t.lower()
     with open(ruta, 'w', encoding='utf-8') as f:
-        f.write('-- Generado por herramientas/analizar_audios.py. Ejecutar en Neon después de sql/migracion_p2.sql.\n')
+        f.write('-- Generado por herramientas/analizar_audios.py. Se puede ejecutar completo y más de una vez.\n')
+        f.write('-- Requisito: la tabla items ya tiene los audios (sincroniza el banco antes: abre items.php o ejecuta herramientas/sincronizar_banco.php).\n\n')
+        f.write('CREATE TABLE IF NOT EXISTS item_audio_analisis (item_id INTEGER PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE);\n')
+        for c in cols:
+            f.write(f'ALTER TABLE item_audio_analisis ADD COLUMN IF NOT EXISTS {c} {tipo(c)};\n')
+        f.write('ALTER TABLE item_audio_analisis ADD COLUMN IF NOT EXISTS analizado_en TIMESTAMPTZ NOT NULL DEFAULT now();\n')
+        f.write('CREATE UNIQUE INDEX IF NOT EXISTS item_audio_analisis_item_idx ON item_audio_analisis (item_id);\n\n')
         for _, r in df.iterrows():
-            vals = ', '.join(v(r[c]) for c in cols)
+            vals = ', '.join(v(c, r[c]) for c in cols)
             sets = ', '.join(f'{c} = EXCLUDED.{c}' for c in cols)
             f.write(f"INSERT INTO item_audio_analisis (item_id, {', '.join(cols)})\n"
                     f"  SELECT id, {vals} FROM items WHERE codigo = '{r['codigo']}'\n"
                     f"  ON CONFLICT (item_id) DO UPDATE SET {sets}, analizado_en = now();\n")
+        f.write("\n-- Comprobación: todos los audios deben aparecer con cargado = true\n")
+        f.write("SELECT i.codigo, a.item_id IS NOT NULL AS cargado FROM items i LEFT JOIN item_audio_analisis a ON a.item_id = i.id\n"
+                "  WHERE i.tipo = 'audio' AND i.activo ORDER BY i.codigo;\n")
 
 
 def main():
