@@ -10,6 +10,8 @@
 //   GITHUB_REPO                   usuario/repositorio        GITHUB_BRANCH  rama (por defecto main)
 //   GOOGLE_TTS_URL, GITHUB_API_URL  solo para pruebas con servidores simulados
 
+require_once __DIR__ . '/elevenlabs.php';
+
 const AIA_RUTA_REPO = 'public/items/audios';   // carpeta del repositorio donde se guardan los .mp3
 const AIA_MAX_CARACTERES = 1500;               // por audio (Google admite hasta 5000 bytes por solicitud)
 const AIA_MAX_LOTE = 10;                       // audios por solicitud del formulario
@@ -20,6 +22,8 @@ function aia_env(string $clave, string $defecto = ''): string {
     return ($v === false || $v === '') ? $defecto : $v;
 }
 function aia_google_ok(): bool { return aia_env('GOOGLE_TTS_API_KEY') !== ''; }
+function aia_tts_ok(): bool { return aia_google_ok() || el_ok(); }
+function aia_motor(string $voz): string { return el_es_voz($voz) ? 'ElevenLabs' : 'Google Cloud TTS'; }
 function aia_github_ok(): bool { return aia_env('GITHUB_TOKEN') !== '' && preg_match('#^[\w.-]+/[\w.-]+$#', aia_env('GITHUB_REPO')) === 1; }
 function aia_limite_mensual(): int { return max(0, (int) aia_env('GOOGLE_TTS_LIMITE_CARACTERES', '250000')); }
 
@@ -50,6 +54,7 @@ function aia_google(string $metodo, string $ruta, ?array $cuerpo = null): array 
 function aia_nombre_idioma(string $codigo): string {
     static $n = ['es-ES' => 'España', 'es-US' => 'Latinoamérica (EE. UU.)', 'es-MX' => 'México', 'es-AR' => 'Argentina', 'es-CO' => 'Colombia',
                  'es-CL' => 'Chile', 'es-PE' => 'Perú', 'es-VE' => 'Venezuela', 'es-EC' => 'Ecuador', 'es-419' => 'Latinoamérica'];
+    if ($codigo === EL_IDIOMA) return 'ElevenLabs (voces de tu cuenta)';
     return ($n[$codigo] ?? $codigo) . ' (' . $codigo . ')';
 }
 function aia_tipo_voz(string $nombre): string {
@@ -60,13 +65,24 @@ function aia_tipo_voz(string $nombre): string {
     return 'Otra';
 }
 
-/** Voces en español disponibles (se guardan 6 horas en un archivo temporal para no consultar a cada visita). */
+/** Voces disponibles de los proveedores configurados (se guardan 6 horas en un archivo temporal para no consultar a cada visita).
+ *  Si un proveedor falla y el otro responde, se muestran las voces del que respondió y el fallo queda en $GLOBALS['aia_aviso_voces']. */
 function aia_voces(bool $forzar = false): array {
-    $cache = sys_get_temp_dir() . '/aia_voces_' . md5(aia_env('GOOGLE_TTS_URL') . aia_env('GOOGLE_TTS_API_KEY')) . '.json';
+    $cache = sys_get_temp_dir() . '/aia_voces_' . md5(aia_env('GOOGLE_TTS_URL') . aia_env('GOOGLE_TTS_API_KEY') . '|' . aia_env('ELEVENLABS_URL') . aia_env('ELEVENLABS_API_KEY')) . '.json';
     if (!$forzar && is_file($cache) && time() - filemtime($cache) < 21600) {
         $v = json_decode((string) file_get_contents($cache), true);
         if (is_array($v) && $v) return $v;
     }
+    $voces = []; $fallos = [];
+    if (el_ok()) { try { $voces = el_voces(); } catch (Throwable $ex) { $fallos[] = $ex->getMessage(); } }
+    if (aia_google_ok()) { try { $voces = array_merge($voces, aia_voces_google()); } catch (Throwable $ex) { $fallos[] = $ex->getMessage(); } }
+    if (!$voces && $fallos) throw new RuntimeException(implode(' ', $fallos));
+    $GLOBALS['aia_aviso_voces'] = implode(' ', $fallos);
+    if ($voces && !$fallos) { @file_put_contents($cache, json_encode($voces)); }
+    return $voces;
+}
+
+function aia_voces_google(): array {
     $j = aia_google('GET', '/v1/voices');
     $voces = [];
     foreach ($j['voices'] ?? [] as $v) {
@@ -75,11 +91,11 @@ function aia_voces(bool $forzar = false): array {
         $voces[] = ['nombre' => $v['name'], 'idioma' => $idioma, 'genero' => strtolower($v['ssmlGender'] ?? ''), 'tipo' => aia_tipo_voz($v['name'])];
     }
     usort($voces, fn($a, $b) => [$a['idioma'], $a['tipo'], $a['nombre']] <=> [$b['idioma'], $b['tipo'], $b['nombre']]);
-    if ($voces) { @file_put_contents($cache, json_encode($voces)); }
     return $voces;
 }
 
 function aia_sintetizar(string $texto, string $idioma, string $voz, float $velocidad, float $tono): string {
+    if (el_es_voz($voz)) return el_sintetizar($texto, $voz, $velocidad);
     $audio = ['audioEncoding' => 'MP3', 'speakingRate' => $velocidad];
     if (abs($tono) > 0.001 && stripos($voz, 'chirp') === false) { $audio['pitch'] = $tono; }   // las voces Chirp no admiten tono
     if (aia_env('GOOGLE_TTS_SAMPLE_RATE') !== '') { $audio['sampleRateHertz'] = (int) aia_env('GOOGLE_TTS_SAMPLE_RATE'); }
@@ -103,7 +119,7 @@ function aia_leer_lob($v): string { return is_resource($v) ? (string) stream_get
 
 /** Genera un borrador por cada texto. Devuelve [creados, errores]. Respeta el tope mensual de caracteres. */
 function aia_generar(PDO $pdo, array $textos, string $idioma, string $voz, string $genero, float $velocidad, float $tono): array {
-    if (!aia_google_ok()) throw new RuntimeException('Falta la variable GOOGLE_TTS_API_KEY.');
+    if (el_es_voz($voz) ? !el_ok() : !aia_google_ok()) throw new RuntimeException('Falta la variable ' . (el_es_voz($voz) ? 'ELEVENLABS_API_KEY' : 'GOOGLE_TTS_API_KEY') . '.');
     if (!preg_match('/^[a-z]{2,3}-[A-Za-z0-9]{2,4}$/', $idioma) || !preg_match('/^[A-Za-z0-9._-]{3,80}$/', $voz)) throw new RuntimeException('Voz o idioma no válidos.');
     $velocidad = min(1.3, max(0.7, $velocidad)); $tono = min(6.0, max(-6.0, $tono));
     $creados = 0; $errores = [];
@@ -196,16 +212,17 @@ function aia_aprobar(PDO $pdo, array $ids, string $por): array {
         $nums = aia_siguientes_numeros($pdo, count($borradores), $externos);
         foreach ($borradores as $i => $b) {
             $n = $nums[$i]; $codigo = aia_codigo($n); $archivo = aia_archivo($n);
-            $detalle = 'Google Cloud TTS · ' . $b['voz'] . ' · velocidad ' . $b['velocidad'] . ' · tono ' . $b['tono'];
+            $motor = aia_motor($b['voz']);
+            $detalle = $motor . ' · ' . $b['voz'] . ' · velocidad ' . $b['velocidad'] . ' · tono ' . $b['tono'];
             $it = $pdo->prepare("INSERT INTO items (codigo, tipo, categoria, etiqueta, herramienta, archivo, activo, subtipo, detalle, verificado, verificado_por, verificado_en)
-                                 VALUES (?, 'audio', ?, 'ia', 'Google Cloud TTS', ?, TRUE, 'voz', ?, TRUE, ?, now()) RETURNING id");
-            $it->execute([$codigo, banco_config()['tipos']['audio']['categoria'], $archivo, $detalle, $por]);
+                                 VALUES (?, 'audio', ?, 'ia', ?, ?, TRUE, 'voz', ?, TRUE, ?, now()) RETURNING id");
+            $it->execute([$codigo, banco_config()['tipos']['audio']['categoria'], $motor, $archivo, $detalle, $por]);
             $item_id = (int) $it->fetchColumn();
             $pdo->prepare("INSERT INTO item_audio_datos (item_id, mime, datos, sha256) SELECT ?, mime, datos, encode(sha256(datos), 'hex') FROM audio_borradores WHERE id = ?")
                 ->execute([$item_id, $b['id']]);
-            $pdo->prepare('INSERT INTO audio_ia_registro (numero, codigo, archivo, item_id, estado, idioma, voz, genero, velocidad, tono, texto, caracteres, creado_por)
-                           VALUES (?, ?, ?, ?, \'activo\', ?, ?, ?, ?, ?, ?, ?, ?)')
-                ->execute([$n, $codigo, $archivo, $item_id, $b['idioma'], $b['voz'], $b['genero'], $b['velocidad'], $b['tono'], $b['texto'], $b['caracteres'], $por]);
+            $pdo->prepare('INSERT INTO audio_ia_registro (numero, codigo, archivo, item_id, estado, motor, idioma, voz, genero, velocidad, tono, texto, caracteres, creado_por)
+                           VALUES (?, ?, ?, ?, \'activo\', ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                ->execute([$n, $codigo, $archivo, $item_id, $motor, $b['idioma'], $b['voz'], $b['genero'], $b['velocidad'], $b['tono'], $b['texto'], $b['caracteres'], $por]);
             $pdo->prepare('DELETE FROM audio_borradores WHERE id = ?')->execute([$b['id']]);
             $codigos[] = $codigo;
         }

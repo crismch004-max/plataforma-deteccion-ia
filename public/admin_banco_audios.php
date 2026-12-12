@@ -1,5 +1,5 @@
 <?php
-// Gestión de audios generados con IA (solo administrador): generar con Google Cloud Text-to-Speech, escuchar, aprobar,
+// Gestión de audios generados con IA (solo administrador): generar con ElevenLabs o Google Cloud Text-to-Speech, escuchar, aprobar,
 // retirar o eliminar, con Neon y GitHub sincronizados. Los audios reales se muestran aparte y no se pueden modificar aquí.
 require __DIR__ . '/inc/layout.php';
 require __DIR__ . '/inc/db.php';
@@ -81,11 +81,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $mensajes = $_SESSION['aia_flash'] ?? []; unset($_SESSION['aia_flash']);
 
 $voces = []; $error_voces = '';
-if (aia_google_ok()) {
+if (aia_tts_ok()) {
     try { $voces = aia_voces(); } catch (Throwable $ex) { $error_voces = $ex->getMessage(); }
 }
 $idiomas = [];
-foreach ($voces as $v) { $idiomas[$v['idioma']] = aia_nombre_idioma($v['idioma']); }
+$titulos = [];   // nombre legible de las voces de ElevenLabs (su identificador no dice nada)
+foreach ($voces as $v) { $idiomas[$v['idioma']] = aia_nombre_idioma($v['idioma']); if (isset($v['titulo'])) { $titulos[$v['nombre']] = $v['titulo']; } }
+if (!empty($GLOBALS['aia_aviso_voces'])) { $mensajes[] = ['warning', $GLOBALS['aia_aviso_voces']]; }
 
 $error_bd = '';
 $borradores = $ia = $reales = $registro = []; $uso = 0; $huerfanos = [];
@@ -133,6 +135,7 @@ cabecera('Audios generados con IA'); ?>
   Esto no cambia cómo se arman las evaluaciones: un audio aprobado entra al banco como cualquier otro.
 </div>
 <ul class="small">
+  <li>ElevenLabs: <?= el_ok() ? 'configurado' : '<strong>sin configurar</strong> (falta la variable ELEVENLABS_API_KEY)' ?>.</li>
   <li>Google Text-to-Speech: <?= aia_google_ok() ? 'configurado' : '<strong>sin configurar</strong> (falta la variable GOOGLE_TTS_API_KEY)' ?>.
       Caracteres enviados este mes: <?= number_format($uso, 0, ',', '.') ?> de <?= number_format($limite, 0, ',', '.') ?> (tope propio; la cuota gratuita de Google depende del tipo de voz).</li>
   <li>GitHub: <?= aia_github_ok() ? 'configurado (' . e(aia_env('GITHUB_REPO')) . ', rama ' . e(aia_rama()) . ')' : '<strong>sin configurar</strong> (faltan GITHUB_TOKEN y GITHUB_REPO); los audios se guardan solo en Neon hasta configurarlo' ?>.</li>
@@ -140,8 +143,8 @@ cabecera('Audios generados con IA'); ?>
 
 <h2 class="h5 mt-4">1. Generar audios</h2>
 <?php if ($error_voces): ?><div class="alert alert-danger" role="alert"><?= e($error_voces) ?></div><?php endif; ?>
-<?php if (!aia_google_ok()): ?>
-  <div class="alert alert-info" role="status">Configura GOOGLE_TTS_API_KEY en Render para generar audios.</div>
+<?php if (!aia_tts_ok()): ?>
+  <div class="alert alert-info" role="status">Configura ELEVENLABS_API_KEY (o GOOGLE_TTS_API_KEY) en Render para generar audios.</div>
 <?php elseif ($voces): ?>
 <form method="post" class="row g-3 mb-4" id="form-generar">
   <input type="hidden" name="accion" value="generar"><input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
@@ -154,12 +157,12 @@ cabecera('Audios generados con IA'); ?>
     <select class="form-select" id="idioma" name="idioma"><?php foreach ($idiomas as $cod => $nom): ?><option value="<?= e($cod) ?>"><?= e($nom) ?></option><?php endforeach; ?></select></div>
   <div class="col-md-4"><label class="form-label" for="voz">Voz</label>
     <select class="form-select" id="voz" name="voz"><?php foreach ($voces as $v): ?>
-      <option value="<?= e($v['nombre']) ?>" data-idioma="<?= e($v['idioma']) ?>"><?= e($v['nombre'] . ' · ' . ($v['genero'] === 'female' ? 'femenina' : ($v['genero'] === 'male' ? 'masculina' : $v['genero'])) . ' · ' . $v['tipo']) ?></option>
+      <option value="<?= e($v['nombre']) ?>" data-idioma="<?= e($v['idioma']) ?>"><?= e(($v['titulo'] ?? $v['nombre']) . ' · ' . ($v['genero'] === 'female' ? 'femenina' : ($v['genero'] === 'male' ? 'masculina' : $v['genero'])) . ' · ' . $v['tipo']) ?></option>
     <?php endforeach; ?></select></div>
   <div class="col-6 col-md-2"><label class="form-label" for="velocidad">Velocidad</label>
     <input class="form-control" type="number" id="velocidad" name="velocidad" value="1" min="0.7" max="1.3" step="0.05"></div>
   <div class="col-6 col-md-2"><label class="form-label" for="tono">Tono</label>
-    <input class="form-control" type="number" id="tono" name="tono" value="0" min="-6" max="6" step="1"><div class="form-text">No aplica a voces Chirp.</div></div>
+    <input class="form-control" type="number" id="tono" name="tono" value="0" min="-6" max="6" step="1"><div class="form-text">No aplica a ElevenLabs ni a voces Chirp.</div></div>
   <div class="col-12"><button class="btn btn-primary" type="submit">Generar borradores</button></div>
 </form>
 <script>
@@ -187,7 +190,7 @@ cabecera('Audios generados con IA'); ?>
     <?php foreach ($borradores as $b): ?>
       <tr><td><input class="form-check-input" type="checkbox" name="borradores[]" value="<?= (int) $b['id'] ?>" aria-label="Seleccionar borrador <?= (int) $b['id'] ?>"></td>
         <td><audio controls preload="none" src="admin_banco_audios.php?borrador=<?= (int) $b['id'] ?>" style="max-width:240px"></audio></td>
-        <td><?= e($b['texto']) ?></td><td><?= e($b['voz']) ?><br><span class="small text-muted">vel. <?= e((string) $b['velocidad']) ?> · tono <?= e((string) $b['tono']) ?></span></td><td><?= (int) $b['caracteres'] ?></td></tr>
+        <td><?= e($b['texto']) ?></td><td><?= e($titulos[$b['voz']] ?? $b['voz']) ?><br><span class="small text-muted">vel. <?= e((string) $b['velocidad']) ?> · tono <?= e((string) $b['tono']) ?></span></td><td><?= (int) $b['caracteres'] ?></td></tr>
     <?php endforeach; ?></tbody></table></div>
   <p class="d-flex flex-wrap gap-2">
     <button class="btn btn-success" type="submit" name="accion" value="aprobar">Aprobar e incorporar al banco</button>
@@ -214,7 +217,7 @@ cabecera('Audios generados con IA'); ?>
       <tr><td><input class="form-check-input" type="checkbox" name="items[]" value="<?= (int) $a['id'] ?>" aria-label="Seleccionar <?= e($a['codigo']) ?>"></td>
         <th scope="row"><?= e($a['codigo']) ?></th><td><?= e($a['archivo']) ?></td>
         <td><audio controls preload="none" src="<?= e(ruta_item($a['archivo'])) ?>" style="max-width:220px"></audio></td>
-        <td><?= e((string) ($a['voz'] ?: $a['herramienta'])) ?></td>
+        <td><?= e((string) ($titulos[$a['voz'] ?? ''] ?? ($a['voz'] ?: $a['herramienta']))) ?></td>
         <td><?= $a['en_neon'] ? 'Sí' : 'Solo en carpeta' ?></td>
         <td><?= $a['github_estado'] === null ? 'En el repositorio' : ($a['github_estado'] === 'ok' ? 'Sincronizado' : ($a['github_estado'] === 'error' ? 'Error' : 'Pendiente')) ?></td>
         <td><?= (int) $a['respuestas'] ?></td>
