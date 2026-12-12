@@ -60,13 +60,15 @@ function sincronizar_banco(PDO $pdo): array {
                              VALUES (?, ?, ?, ?, ?, ?, TRUE)
                              ON CONFLICT (codigo) DO UPDATE SET tipo = EXCLUDED.tipo,
                                                                 etiqueta = CASE WHEN items.verificado THEN items.etiqueta ELSE EXCLUDED.etiqueta END,
-                                                                archivo = EXCLUDED.archivo, activo = TRUE
+                                                                archivo = EXCLUDED.archivo, activo = NOT items.retirado
                              RETURNING (xmax = 0) AS nuevo');
         foreach ($archivos as $a) {
             $st->execute([$a['codigo'], $a['tipo'], $a['categoria'], $a['etiqueta'], $a['herramienta'], $a['archivo']]);
             $st->fetchColumn() ? $res['nuevos']++ : $res['actualizados']++;
         }
-        $des = $pdo->prepare('UPDATE items SET activo = FALSE WHERE activo AND codigo <> ALL (?::text[])');
+        // Los ítems cuyo audio está guardado en Neon (módulo de audios IA) no dependen de las carpetas y no se desactivan.
+        $des = $pdo->prepare('UPDATE items SET activo = FALSE WHERE activo AND codigo <> ALL (?::text[])
+                              AND NOT EXISTS (SELECT 1 FROM item_audio_datos d WHERE d.item_id = items.id)');
         $des->execute(['{' . implode(',', array_keys($archivos)) . '}']);
         $res['desactivados'] = $des->rowCount();
         $pdo->commit();
@@ -80,13 +82,14 @@ function sincronizar_banco(PDO $pdo): array {
 /** ¿Las carpetas y la tabla items difieren? (archivo nuevo, borrado, renombrado o con otra etiqueta) */
 function banco_necesita_sincronizar(PDO $pdo, array $archivos): bool {
     $bd = [];
-    foreach ($pdo->query('SELECT codigo, tipo, etiqueta, archivo, activo, verificado FROM items')->fetchAll() as $f) { $bd[$f['codigo']] = $f; }
+    foreach ($pdo->query('SELECT codigo, tipo, etiqueta, archivo, activo, verificado, retirado,
+                                 EXISTS (SELECT 1 FROM item_audio_datos d WHERE d.item_id = items.id) AS en_bd FROM items')->fetchAll() as $f) { $bd[$f['codigo']] = $f; }
     foreach ($archivos as $codigo => $a) {
         $f = $bd[$codigo] ?? null;
-        if (!$f || !$f['activo'] || $f['archivo'] !== $a['archivo'] || $f['tipo'] !== $a['tipo'] || (!$f['verificado'] && $f['etiqueta'] !== $a['etiqueta'])) return true;
+        if (!$f || (!$f['activo'] && !$f['retirado']) || $f['archivo'] !== $a['archivo'] || $f['tipo'] !== $a['tipo'] || (!$f['verificado'] && $f['etiqueta'] !== $a['etiqueta'])) return true;
     }
     foreach ($bd as $codigo => $f) {
-        if ($f['activo'] && !isset($archivos[$codigo])) return true;
+        if ($f['activo'] && !$f['en_bd'] && !isset($archivos[$codigo])) return true;
     }
     return false;
 }

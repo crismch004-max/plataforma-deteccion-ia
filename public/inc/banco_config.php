@@ -3,6 +3,9 @@ return [
     'rangos' => [
         ['desde' => 1,  'hasta' => 50,  'etiqueta' => 'ia'],
         ['desde' => 51, 'hasta' => 100, 'etiqueta' => 'real'],
+        // Continuación cuando se agoten los anteriores (el módulo de audios IA pasa de 050 a 101, y de 150 a 201...).
+        ['desde' => 101, 'hasta' => 150, 'etiqueta' => 'ia'],
+        ['desde' => 151, 'hasta' => 200, 'etiqueta' => 'real'],
     ],
     'tipos' => [
         'imagen' => [
