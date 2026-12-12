@@ -1,3 +1,4 @@
 .env
 *.log
 public/inc/config.local.php
+herramientas/salida_audio/
