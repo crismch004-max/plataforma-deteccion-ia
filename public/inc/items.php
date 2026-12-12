@@ -1,0 +1,89 @@
+<?php
+// Vista de verificación de ítems cargados (solo para el equipo).
+// Requiere la variable de entorno ADMIN_KEY en Render y abrir: /items.php?k=TU_CLAVE
+require __DIR__ . '/inc/layout.php';
+require __DIR__ . '/inc/db.php';
+require __DIR__ . '/inc/banco.php';
+require __DIR__ . '/inc/test.php';
+require __DIR__ . '/inc/admin.php';
+
+$clave = getenv('ADMIN_KEY');
+$con_clave = $clave && hash_equals($clave, $_GET['k'] ?? '');
+if (!$con_clave && !admin_ok()) {
+    http_response_code(403);
+    cabecera('Acceso restringido'); ?>
+    <h1 class="h3">Acceso restringido</h1>
+    <p>Esta página es solo para el equipo investigador.</p>
+    <?php pie(); exit;
+}
+
+if ($con_clave && !admin_ok()) { $_SESSION['admin'] = true; }   // las vistas previas se piden a media.php, que exige sesión
+
+$err = '';
+$sync = null;
+$items = [];
+$resumen = [];
+try {
+    $pdo = db();
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') { $sync = sincronizar_banco($pdo); }
+    $items = $pdo->query('SELECT codigo, tipo, categoria, etiqueta, herramienta, archivo, activo, subtipo, verificado, c2pa_detectado,
+                                    (SELECT COUNT(*) FROM respuestas r WHERE r.item_id = items.id) AS respuestas FROM items ORDER BY activo DESC, tipo, codigo')->fetchAll();
+    $resumen = resumen_banco($pdo);
+} catch (Throwable $ex) {
+    error_log($ex->getMessage()); $err = 'No se pudo leer o actualizar la base de datos.';
+}
+$cfg = banco_config();
+$activos = count(array_filter($items, fn($i) => $i['activo']));
+cabecera('Ítems cargados'); ?>
+<h1 class="h3">Banco de ítems (<?= $activos ?> activos de <?= count($items) ?>)</h1>
+<?php if ($err): ?><div class="alert alert-danger" role="alert"><?= e($err) ?></div><?php endif; ?>
+
+<?php if ($sync): ?>
+<div class="alert alert-success" role="status">
+  Sincronización terminada: <?= $sync['nuevos'] ?> nuevos, <?= $sync['actualizados'] ?> actualizados, <?= $sync['desactivados'] ?> desactivados.
+  <?php if ($sync['avisos']): ?><ul class="mb-0 mt-2"><?php foreach ($sync['avisos'] as $a): ?><li><?= e($a) ?></li><?php endforeach; ?></ul><?php endif; ?>
+</div>
+<?php endif; ?>
+
+<div class="tarjeta mb-3">
+  <p class="tarjeta-titulo">Distribución actual</p>
+  <ul class="mb-3">
+    <?php foreach ($cfg['rangos'] as $r): ?><li>Del <?= (int) $r['desde'] ?> al <?= (int) $r['hasta'] ?>: <?= $r['etiqueta'] === 'ia' ? 'generados con IA' : 'reales' ?></li><?php endforeach; ?>
+  </ul>
+  <div class="table-responsive"><table class="table table-sm align-middle mb-3">
+    <caption>Ítems activos por tipo y etiqueta, ítems por test y cuántas evaluaciones seguidas puede hacer una persona sin ver un ítem repetido</caption>
+    <thead><tr><th scope="col">Tipo</th><th scope="col">Carpeta</th><th scope="col">IA</th><th scope="col">Reales</th><th scope="col">Por test</th><th scope="col">Tests sin repetir</th></tr></thead>
+    <tbody>
+    <?php foreach ($cfg['tipos'] as $tipo => $t): ?>
+      <tr><td><?= e($tipo) ?></td><td><code>items/<?= e($t['carpeta']) ?>/</code></td><td><?= (int) ($resumen[$tipo]['ia'] ?? 0) ?></td><td><?= (int) ($resumen[$tipo]['real'] ?? 0) ?></td><td><?= (int) $t['por_test'] ?></td>
+        <td><?= intdiv(min((int) ($resumen[$tipo]['ia'] ?? 0), (int) ($resumen[$tipo]['real'] ?? 0)), max(1, intdiv($t['por_test'], 2))) ?></td></tr>
+    <?php endforeach; ?>
+    </tbody></table></div>
+  <form method="post" action="items.php<?= $con_clave ? '?k=' . e(urlencode($_GET['k'])) : '' ?>">
+    <button class="btn btn-primary" type="submit">Sincronizar banco con las carpetas</button>
+  </form>
+</div>
+
+<div class="table-responsive"><table class="table table-bordered align-middle">
+  <caption>Ítems de la base de datos con su etiqueta</caption>
+  <thead><tr><th scope="col">Código</th><th scope="col">Tipo</th><th scope="col">Categoría</th><th scope="col">Etiqueta</th><th scope="col">Subtipo</th><th scope="col">Herramienta / fuente</th><th scope="col">Verificado</th><th scope="col">C2PA</th><th scope="col">Respuestas</th><th scope="col">Estado</th><th scope="col">Vista previa</th></tr></thead>
+  <tbody>
+  <?php foreach ($items as $it): $ruta = ruta_item($it['archivo']); ?>
+    <tr<?= $it['activo'] ? '' : ' class="text-muted"' ?>>
+      <td><?= e($it['codigo']) ?></td><td><?= e($it['tipo']) ?></td><td><?= e($it['categoria']) ?></td>
+      <td><?= e($it['etiqueta'] === 'ia' ? 'IA' : 'Real') ?></td><td><?= e((string)$it['subtipo']) ?></td><td><?= e((string)$it['herramienta']) ?></td>
+      <td><?= $it['verificado'] ? 'Sí' : 'No' ?></td>
+      <td><?= $it['c2pa_detectado'] === null ? 'Sin auditar' : ($it['c2pa_detectado'] ? 'Sí' : 'No') ?></td>
+      <td><?= (int) $it['respuestas'] ?></td>
+      <td><?= $it['activo'] ? 'Activo' : 'Inactivo' ?></td>
+      <td>
+        <?php if ($it['tipo'] === 'imagen'): ?>
+          <img src="<?= e(miniatura($it['archivo'])) ?>" alt="Ítem <?= e($it['codigo']) ?>" width="140" height="140" style="object-fit:cover" loading="lazy" decoding="async">
+        <?php else: ?>
+          <audio controls preload="none" src="<?= $ruta ?>" aria-label="Audio <?= e($it['codigo']) ?>"></audio>
+        <?php endif; ?>
+      </td>
+    </tr>
+  <?php endforeach; ?>
+  </tbody></table></div>
+<?php pie();

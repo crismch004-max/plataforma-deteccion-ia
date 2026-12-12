@@ -58,7 +58,8 @@ function sincronizar_banco(PDO $pdo): array {
     try {
         $st = $pdo->prepare('INSERT INTO items (codigo, tipo, categoria, etiqueta, herramienta, archivo, activo)
                              VALUES (?, ?, ?, ?, ?, ?, TRUE)
-                             ON CONFLICT (codigo) DO UPDATE SET tipo = EXCLUDED.tipo, etiqueta = EXCLUDED.etiqueta,
+                             ON CONFLICT (codigo) DO UPDATE SET tipo = EXCLUDED.tipo,
+                                                                etiqueta = CASE WHEN items.verificado THEN items.etiqueta ELSE EXCLUDED.etiqueta END,
                                                                 archivo = EXCLUDED.archivo, activo = TRUE
                              RETURNING (xmax = 0) AS nuevo');
         foreach ($archivos as $a) {
@@ -79,10 +80,10 @@ function sincronizar_banco(PDO $pdo): array {
 /** ¿Las carpetas y la tabla items difieren? (archivo nuevo, borrado, renombrado o con otra etiqueta) */
 function banco_necesita_sincronizar(PDO $pdo, array $archivos): bool {
     $bd = [];
-    foreach ($pdo->query('SELECT codigo, tipo, etiqueta, archivo, activo FROM items')->fetchAll() as $f) { $bd[$f['codigo']] = $f; }
+    foreach ($pdo->query('SELECT codigo, tipo, etiqueta, archivo, activo, verificado FROM items')->fetchAll() as $f) { $bd[$f['codigo']] = $f; }
     foreach ($archivos as $codigo => $a) {
         $f = $bd[$codigo] ?? null;
-        if (!$f || !$f['activo'] || $f['archivo'] !== $a['archivo'] || $f['tipo'] !== $a['tipo'] || $f['etiqueta'] !== $a['etiqueta']) return true;
+        if (!$f || !$f['activo'] || $f['archivo'] !== $a['archivo'] || $f['tipo'] !== $a['tipo'] || (!$f['verificado'] && $f['etiqueta'] !== $a['etiqueta'])) return true;
     }
     foreach ($bd as $codigo => $f) {
         if ($f['activo'] && !isset($archivos[$codigo])) return true;
@@ -120,24 +121,45 @@ function crear_plan_evaluacion(PDO $pdo, int $evaluacion_id): int {
     $st->execute([$evaluacion_id]);
     $usuario_id = (int) $st->fetchColumn();
 
-    // Dentro de cada tipo y etiqueta se prefieren los ítems que esta persona aún no ha visto en otras evaluaciones
-    // (los archivos nuevos incluidos); entre los que empatan, el orden es aleatorio.
+    // Dentro de cada tipo y etiqueta se prefieren, por orden:
+    //   1) los ítems que esta persona aún no ha visto en otras evaluaciones (los archivos nuevos incluidos),
+    //   2) los menos respondidos por todos los participantes (reparte la exposición del banco),
+    //   3) el azar entre los que empatan.
+    // Si la configuración define cupos por subtipo (p. ej. 2 rostros + 3 otras imágenes), se respetan mientras no obliguen
+    // a repetir un ítem: primero manda la novedad y después la composición.
     $ids = [];
-    $st = $pdo->prepare('SELECT i.id FROM items i
-                         WHERE i.activo AND i.tipo = :tipo AND i.etiqueta = :etiqueta
-                         ORDER BY (SELECT COUNT(*) FROM evaluacion_items ei JOIN evaluaciones ev ON ev.id = ei.evaluacion_id
-                                   WHERE ei.item_id = i.id AND ev.usuario_id = :usuario), random()
-                         LIMIT :cantidad');
+    $subtipo_de = [];
+    $elegir = function (string $tipo, string $etiqueta, int $cantidad, ?string $subtipo, bool $solo_nuevos) use ($pdo, $usuario_id, &$ids, &$subtipo_de): void {
+        if ($cantidad < 1) return;
+        $vistos = 'SELECT COUNT(*) FROM evaluacion_items ei JOIN evaluaciones ev ON ev.id = ei.evaluacion_id
+                   WHERE ei.item_id = i.id AND ev.usuario_id = :usuario';
+        $ya = $ids ? ' AND i.id NOT IN (' . implode(',', array_map('intval', $ids)) . ')' : '';
+        $st = $pdo->prepare('SELECT i.id, i.subtipo FROM items i
+                             WHERE i.activo AND i.tipo = :tipo AND i.etiqueta = :etiqueta' . ($subtipo !== null ? ' AND i.subtipo = :subtipo' : '') . $ya
+                             . ($solo_nuevos ? ' AND (' . $vistos . ') = 0' : '') . '
+                             ORDER BY (' . $vistos . '), (SELECT COUNT(*) FROM respuestas r WHERE r.item_id = i.id), random()
+                             LIMIT :cantidad');
+        $st->bindValue(':tipo', $tipo);
+        $st->bindValue(':etiqueta', $etiqueta);
+        if ($subtipo !== null) { $st->bindValue(':subtipo', $subtipo); }
+        $st->bindValue(':usuario', $usuario_id, PDO::PARAM_INT);
+        $st->bindValue(':cantidad', $cantidad, PDO::PARAM_INT);
+        $st->execute();
+        foreach ($st->fetchAll() as $f) { $ids[] = (int) $f['id']; $subtipo_de[(int) $f['id']] = (string) $f['subtipo']; }
+    };
     foreach (banco_config()['tipos'] as $tipo => $t) {
         $mitad = intdiv($t['por_test'], 2);
+        $cupos = $t['subtipos'] ?? [];
         foreach (['ia' => $mitad, 'real' => $t['por_test'] - $mitad] as $etiqueta => $cantidad) {
-            if ($cantidad < 1) continue;
-            $st->bindValue(':tipo', $tipo);
-            $st->bindValue(':etiqueta', $etiqueta);
-            $st->bindValue(':usuario', $usuario_id, PDO::PARAM_INT);
-            $st->bindValue(':cantidad', $cantidad, PDO::PARAM_INT);
-            $st->execute();
-            foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $id) { $ids[] = (int) $id; }
+            $antes = count($ids);
+            $faltan = function () use (&$ids, $antes, $cantidad): int { return $cantidad - (count($ids) - $antes); };
+            $en_subtipo = function (string $sub) use (&$ids, &$subtipo_de, $antes): int {
+                return count(array_filter(array_slice($ids, $antes), fn($id) => $subtipo_de[$id] === $sub));
+            };
+            foreach ($cupos as $sub => $cupo) { $elegir($tipo, $etiqueta, min($cupo, $faltan()), $sub, true); }   // cupos con ítems nuevos
+            $elegir($tipo, $etiqueta, $faltan(), null, true);                                                      // completar con nuevos de cualquier subtipo
+            foreach ($cupos as $sub => $cupo) { $elegir($tipo, $etiqueta, min($cupo - $en_subtipo($sub), $faltan()), $sub, false); }   // si ya no quedan nuevos, cupos con los menos vistos
+            $elegir($tipo, $etiqueta, $faltan(), null, false);                                                     // último recurso: los menos vistos
         }
     }
     $filas = [];
