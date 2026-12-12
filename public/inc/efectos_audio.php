@@ -159,8 +159,8 @@ function ed_editor(array $b, bool $abierto): void {
     $url = 'admin_banco_audios.php?borrador=' . $id;
     $grupos = ['Ruido de fondo' => ['ruido_nivel'], 'Frecuencias' => ['corte_bajo', 'corte_alto'], 'Calidad del sonido' => ['graves', 'medios', 'agudos', 'volumen', 'compresion'], 'Naturalidad de la voz' => ['tono', 'velocidad', 'eco']];
     ?>
-<details class="border rounded p-3 mb-3" id="editar-<?= $id ?>"<?= $abierto ? ' open' : '' ?>>
-  <summary class="fw-semibold">Editar borrador <?= $id ?>: «<?= e(substr((string) $b['texto'], 0, 70)) ?>»<?= $modificado ? ' <span class="badge text-bg-warning">modificado</span>' : '' ?></summary>
+<details class="border-top pt-2 mt-2" id="editar-<?= $id ?>"<?= $abierto ? ' open' : '' ?>>
+  <summary class="fw-semibold">Editar antes de aprobar</summary>
   <div class="row g-3 my-1">
     <div class="col-md-6"><div class="small fw-semibold">Original</div><audio controls preload="none" src="<?= e($url) ?>" class="w-100"></audio></div>
     <div class="col-md-6"><div class="small fw-semibold">Modificado</div>

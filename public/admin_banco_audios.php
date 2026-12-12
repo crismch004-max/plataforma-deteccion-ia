@@ -43,15 +43,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $genero = '';
                 foreach (aia_voces() as $v) { if ($v['nombre'] === ($_POST['voz'] ?? '')) { $genero = $v['genero']; } }
                 [$n, $errores] = aia_generar($pdo, $textos, (string) ($_POST['idioma'] ?? ''), (string) ($_POST['voz'] ?? ''), $genero,
-                                             (float) ($_POST['velocidad'] ?? 1), (float) ($_POST['tono'] ?? 0));
+                                             (float) ($_POST['velocidad'] ?? 1), (float) ($_POST['tono'] ?? 0), $_POST);
                 if ($n) { flash('success', "Se generaron $n borrador(es). Escúchalos y apruébalos para incorporarlos al banco."); }
                 foreach ($errores as $e_) { flash('danger', $e_); }
             }
         } elseif ($accion === 'previsualizar' || $accion === 'restaurar') {
             $id = (int) ($_POST['borrador'] ?? 0);
             if (!ed_disponible($pdo)) { flash('warning', 'Primero ejecuta sql/migracion_efectos.sql en la base de datos.'); }
-            elseif ($accion === 'restaurar') { ed_restaurar($pdo, $id); flash('success', "Borrador $id restaurado al audio original."); }
-            else { ed_previsualizar($pdo, $id, ed_params($_POST)); flash('success', "Cambios aplicados al borrador $id. Escúchalo antes de aprobar."); }
+            elseif ($accion === 'restaurar') { ed_restaurar($pdo, $id); flash('success', 'Borrador restaurado al audio original.'); }
+            else { ed_previsualizar($pdo, $id, ed_params($_POST)); flash('success', 'Cambios aplicados. Escucha el borrador antes de aprobar.'); }
             $destino = 'admin_banco_audios.php?abrir=' . $id . '#editar-' . $id;
         } elseif ($accion === 'aprobar') {
             $r = aia_aprobar($pdo, (array) ($_POST['borradores'] ?? []), 'admin');
@@ -90,7 +90,7 @@ $mensajes = $_SESSION['aia_flash'] ?? []; unset($_SESSION['aia_flash']);
 
 $voces = []; $error_voces = '';
 if (aia_tts_ok()) {
-    try { $voces = aia_voces(); } catch (Throwable $ex) { $error_voces = $ex->getMessage(); }
+    try { $voces = aia_voces(isset($_GET['actualizar_voces'])); } catch (Throwable $ex) { $error_voces = $ex->getMessage(); }
 }
 $idiomas = [];
 $titulos = [];   // nombre legible de las voces de ElevenLabs (su identificador no dice nada)
@@ -100,7 +100,7 @@ if (!empty($GLOBALS['aia_aviso_voces'])) { $mensajes[] = ['warning', $GLOBALS['a
 $error_bd = '';
 $borradores = $ia = $reales = $registro = []; $uso = 0; $huerfanos = [];
 try {
-    $extra = ed_disponible($pdo) ? ', edicion, md5(editado) AS marca' : '';
+    $extra = (ed_disponible($pdo) ? ', edicion, md5(editado) AS marca' : '') . (aia_hay_ajustes($pdo) ? ', ajustes' : '');
     $borradores = $pdo->query("SELECT id, texto, idioma, voz, genero, velocidad, tono, caracteres, creado_en$extra FROM audio_borradores ORDER BY id")->fetchAll();
     $uso = aia_uso_mes($pdo);
     $consulta = "SELECT i.id, i.codigo, i.archivo, i.activo, i.retirado, i.herramienta, i.detalle,
@@ -166,12 +166,45 @@ cabecera('Audios generados con IA'); ?>
     <select class="form-select" id="idioma" name="idioma"><?php foreach ($idiomas as $cod => $nom): ?><option value="<?= e($cod) ?>"><?= e($nom) ?></option><?php endforeach; ?></select></div>
   <div class="col-md-4"><label class="form-label" for="voz">Voz</label>
     <select class="form-select" id="voz" name="voz"><?php foreach ($voces as $v): ?>
-      <option value="<?= e($v['nombre']) ?>" data-idioma="<?= e($v['idioma']) ?>"><?= e(($v['titulo'] ?? $v['nombre']) . ' · ' . ($v['genero'] === 'female' ? 'femenina' : ($v['genero'] === 'male' ? 'masculina' : $v['genero'])) . ' · ' . $v['tipo']) ?></option>
-    <?php endforeach; ?></select></div>
+      <?php $marca = ['si' => '', 'no' => ' · requiere plan de pago', 'pago' => ' · voz de biblioteca'][$v['disponible'] ?? 'si']; ?>
+      <option value="<?= e($v['nombre']) ?>" data-idioma="<?= e($v['idioma']) ?>" data-info="<?= e($v['info'] ?? '') ?>" data-muestra="<?= e($v['muestra'] ?? '') ?>" data-estado="<?= e(!isset($v['disponible']) ? '' : ($v['disponible'] === 'no' ? 'Requiere plan de pago' : ($v['disponible'] === 'pago' ? 'Voz de biblioteca: necesita plan de pago para usarse por API' : (!empty($v['plan_gratis']) ? 'Disponible en tu plan gratuito' : 'Disponible en tu cuenta')))) ?>"<?= ($v['disponible'] ?? '') === 'no' ? ' disabled' : '' ?>><?= e(($v['titulo'] ?? $v['nombre']) . ' · ' . ($v['genero'] === 'female' ? 'femenina' : ($v['genero'] === 'male' ? 'masculina' : $v['genero'])) . ' · ' . $v['tipo'] . $marca) ?></option>
+    <?php endforeach; ?></select>
+    <div class="form-text">★ = español latinoamericano. <a href="admin_banco_audios.php?actualizar_voces=1">Actualizar lista</a></div></div>
   <div class="col-6 col-md-2"><label class="form-label" for="velocidad">Velocidad</label>
     <input class="form-control" type="number" id="velocidad" name="velocidad" value="1" min="0.7" max="1.3" step="0.05"></div>
   <div class="col-6 col-md-2"><label class="form-label" for="tono">Tono</label>
     <input class="form-control" type="number" id="tono" name="tono" value="0" min="-6" max="6" step="1"><div class="form-text">No aplica a ElevenLabs ni a voces Chirp.</div></div>
+  <?php if (el_ok()): ?>
+  <div class="col-12" id="voz-ficha" hidden>
+    <div class="border rounded p-2 small"><strong id="voz-estado"></strong><div id="voz-info" class="text-muted"></div><audio controls preload="none" id="voz-muestra" class="mt-1" hidden></audio></div>
+  </div>
+  <fieldset class="col-12" id="interpretacion">
+    <legend class="fs-6 fw-semibold">Interpretación (ElevenLabs)</legend>
+    <div class="row g-3">
+      <div class="col-md-6"><label class="form-label" for="modelo">Modelo</label>
+        <select class="form-select" id="modelo" name="modelo"><?php foreach (EL_MODELOS as $k => $t): ?><option value="<?= e($k) ?>"<?= $k === el_modelo_defecto() ? ' selected' : '' ?>><?= e($t) ?></option><?php endforeach; ?></select></div>
+      <div class="col-md-6"><label class="form-label" for="forma">Forma de hablar (se combina con la emoción)</label>
+        <select class="form-select" id="forma" name="forma"><?php foreach (EL_FORMAS as $k => [$t]): ?><option value="<?= e($k) ?>"><?= e($t) ?></option><?php endforeach; ?></select></div>
+      <div class="col-12">
+        <div class="form-label">Emoción</div>
+        <div class="d-flex flex-wrap gap-2">
+          <?php foreach (EL_EMOCIONES as $k => [$t, , $est, $vel]): ?>
+            <input type="radio" class="btn-check" name="emocion" id="emo_<?= $k ?>" value="<?= $k ?>" data-estabilidad="<?= $est ?>" data-velocidad="<?= $vel ?>"<?= $k === 'neutral' ? ' checked' : '' ?>>
+            <label class="btn btn-sm btn-outline-dark" for="emo_<?= $k ?>"><?= e($t) ?></label>
+          <?php endforeach; ?>
+        </div>
+        <div class="form-text" id="aviso-modelo"></div>
+      </div>
+      <div class="col-md-4"><label class="form-label small d-flex justify-content-between" for="estabilidad"><span>Estabilidad (menos = más expresiva)</span><output for="estabilidad">0.5</output></label>
+        <input type="range" class="form-range" id="estabilidad" name="estabilidad" min="0" max="1" step="0.05" value="0.5"></div>
+      <div class="col-md-4"><label class="form-label small d-flex justify-content-between" for="similitud"><span>Parecido a la voz original</span><output for="similitud">0.75</output></label>
+        <input type="range" class="form-range" id="similitud" name="similitud" min="0" max="1" step="0.05" value="0.75"></div>
+      <div class="col-md-4"><label class="form-label small d-flex justify-content-between" for="estilo"><span>Exageración del estilo (solo v2)</span><output for="estilo">0</output></label>
+        <input type="range" class="form-range" id="estilo" name="estilo" min="0" max="1" step="0.05" value="0"></div>
+    </div>
+    <div class="form-text">Para pausas naturales usa puntos suspensivos y comas, y escribe como se habla: «Oye... al final no voy a poder ir, ¿ya?».</div>
+  </fieldset>
+  <?php endif; ?>
   <div class="col-12"><button class="btn btn-primary" type="submit">Generar borradores</button></div>
 </form>
 <script>
@@ -186,38 +219,32 @@ cabecera('Audios generados con IA'); ?>
   idioma.addEventListener('change', filtrar); filtrar();
 })();
 </script>
+<script src="assets/voces.js?v=<?= (int) @filemtime(__DIR__ . '/assets/voces.js') ?>"></script>
 <?php endif; ?>
 
-<h2 class="h5 mt-4">2. Escuchar y aprobar</h2>
+<h2 class="h5 mt-4">2. Borradores</h2>
 <?php if (!$borradores): ?><p class="text-muted">No hay borradores pendientes.</p>
 <?php else: ?>
-<form method="post" id="form-borradores">
-  <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
-  <div class="table-responsive"><table class="table table-sm align-middle">
-    <caption>Borradores: aún no son parte del banco ni tienen número</caption>
-    <thead><tr><th scope="col"><span class="visually-hidden">Seleccionar</span></th><th scope="col">Audio</th><th scope="col">Texto</th><th scope="col">Voz</th><th scope="col">Caracteres</th></tr></thead><tbody>
-    <?php foreach ($borradores as $b): ?>
-      <tr><td><input class="form-check-input" type="checkbox" name="borradores[]" value="<?= (int) $b['id'] ?>" aria-label="Seleccionar borrador <?= (int) $b['id'] ?>"></td>
-        <td><audio controls preload="none" src="admin_banco_audios.php?borrador=<?= (int) $b['id'] ?><?= empty($b['edicion']) ? '' : '&amp;v=editado&amp;h=' . e((string) $b['marca']) ?>" style="max-width:240px"></audio>
-          <?= empty($b['edicion']) ? '' : '<div><span class="badge text-bg-warning">modificado: se aprobará esta versión</span></div>' ?></td>
-        <td><?= e($b['texto']) ?></td><td><?= e($titulos[$b['voz']] ?? $b['voz']) ?><br><span class="small text-muted">vel. <?= e((string) $b['velocidad']) ?> · tono <?= e((string) $b['tono']) ?></span></td><td><?= (int) $b['caracteres'] ?></td></tr>
-    <?php endforeach; ?></tbody></table></div>
-  <p class="d-flex flex-wrap gap-2">
-    <button class="btn btn-success" type="submit" name="accion" value="aprobar">Aprobar e incorporar al banco</button>
-    <button class="btn btn-outline-danger" type="submit" name="accion" value="descartar">Descartar seleccionados</button>
-  </p>
-</form>
-<?php endif; ?>
-
-<?php if ($borradores): ?>
-  <h2 class="h5 mt-4">Editar antes de aprobar</h2>
-  <?php if (!ed_disponible($pdo)): ?>
-    <div class="alert alert-info" role="status">Para editar audios, ejecuta <code>sql/migracion_efectos.sql</code> en la base de datos.</div>
-  <?php else: ?>
-    <p class="small text-muted">Los ajustes se aplican siempre sobre el original, que no se modifica. Para comparar de forma justa, conviene que los audios reales y los generados tengan una calidad parecida.</p>
-    <?php foreach ($borradores as $b) { ed_editor($b, (int) ($_GET['abrir'] ?? 0) === (int) $b['id']); } ?>
-    <script src="assets/efectos.js?v=<?= (int) @filemtime(__DIR__ . '/assets/efectos.js') ?>"></script>
-  <?php endif; ?>
+  <p class="small text-muted">Todavía no son parte del banco y no tienen código: se les asigna al aprobarlos. Puedes editarlos y volver a escucharlos antes. Los ajustes de edición se aplican sobre el original, que no se modifica.</p>
+  <?php if (!ed_disponible($pdo)): ?><div class="alert alert-info" role="status">Para editar audios, ejecuta <code>sql/migracion_efectos.sql</code> en la base de datos.</div><?php endif; ?>
+  <?php foreach ($borradores as $i => $b): $sel = 'sel_' . (int) $b['id']; ?>
+    <div class="border rounded p-3 mb-3">
+      <div class="form-check">
+        <input class="form-check-input" type="checkbox" name="borradores[]" value="<?= (int) $b['id'] ?>" id="<?= $sel ?>" form="form-borradores">
+        <label class="form-check-label fw-semibold" for="<?= $sel ?>">Borrador <?= $i + 1 ?> (sin código)<?= empty($b['edicion']) ? '' : ' <span class="badge text-bg-warning">modificado: se aprobará esta versión</span>' ?></label>
+      </div>
+      <p class="mb-1"><?= e($b['texto']) ?></p>
+      <p class="small text-muted mb-2"><?= e($titulos[$b['voz']] ?? $b['voz']) ?> · <?= (int) $b['caracteres'] ?> caracteres<?= empty($b['ajustes']) ? ' · vel. ' . e((string) $b['velocidad']) . ' · tono ' . e((string) $b['tono']) : ' · ' . e((string) $b['ajustes']) ?></p>
+      <audio controls preload="none" src="admin_banco_audios.php?borrador=<?= (int) $b['id'] ?><?= empty($b['edicion']) ? '' : '&amp;v=editado&amp;h=' . e((string) $b['marca']) ?>" style="max-width:100%"></audio>
+      <?php if (ed_disponible($pdo)) { ed_editor($b, (int) ($_GET['abrir'] ?? 0) === (int) $b['id']); } ?>
+    </div>
+  <?php endforeach; ?>
+  <form method="post" id="form-borradores">
+    <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
+    <p class="d-flex flex-wrap gap-2 mb-2"><button class="btn btn-success" type="submit" name="accion" value="aprobar">Aprobar e incorporar al banco</button></p>
+    <p><button class="btn btn-outline-danger" type="submit" name="accion" value="descartar">Descartar seleccionados</button></p>
+  </form>
+  <script src="assets/efectos.js?v=<?= (int) @filemtime(__DIR__ . '/assets/efectos.js') ?>"></script>
 <?php endif; ?>
 
 <h2 class="h5 mt-4">3. Audios generados con IA en el banco</h2>

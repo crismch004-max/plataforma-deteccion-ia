@@ -69,7 +69,7 @@ function aia_tipo_voz(string $nombre): string {
 /** Voces disponibles de los proveedores configurados (se guardan 6 horas en un archivo temporal para no consultar a cada visita).
  *  Si un proveedor falla y el otro responde, se muestran las voces del que respondió y el fallo queda en $GLOBALS['aia_aviso_voces']. */
 function aia_voces(bool $forzar = false): array {
-    $cache = sys_get_temp_dir() . '/aia_voces_' . md5(aia_env('GOOGLE_TTS_URL') . aia_env('GOOGLE_TTS_API_KEY') . '|' . aia_env('ELEVENLABS_URL') . aia_env('ELEVENLABS_API_KEY')) . '.json';
+    $cache = sys_get_temp_dir() . '/aia_voces_' . md5('v2' . aia_env('GOOGLE_TTS_URL') . aia_env('GOOGLE_TTS_API_KEY') . '|' . aia_env('ELEVENLABS_URL') . aia_env('ELEVENLABS_API_KEY')) . '.json';
     if (!$forzar && is_file($cache) && time() - filemtime($cache) < 21600) {
         $v = json_decode((string) file_get_contents($cache), true);
         if (is_array($v) && $v) return $v;
@@ -95,8 +95,8 @@ function aia_voces_google(): array {
     return $voces;
 }
 
-function aia_sintetizar(string $texto, string $idioma, string $voz, float $velocidad, float $tono): string {
-    if (el_es_voz($voz)) return el_sintetizar($texto, $voz, $velocidad);
+function aia_sintetizar(string $texto, string $idioma, string $voz, float $velocidad, float $tono, ?array $op = null): string {
+    if (el_es_voz($voz)) return el_sintetizar($texto, $voz, $velocidad, $op);
     $audio = ['audioEncoding' => 'MP3', 'speakingRate' => $velocidad];
     if (abs($tono) > 0.001 && stripos($voz, 'chirp') === false) { $audio['pitch'] = $tono; }   // las voces Chirp no admiten tono
     if (aia_env('GOOGLE_TTS_SAMPLE_RATE') !== '') { $audio['sampleRateHertz'] = (int) aia_env('GOOGLE_TTS_SAMPLE_RATE'); }
@@ -118,27 +118,56 @@ function aia_lob(string $datos) {
 }
 function aia_leer_lob($v): string { return is_resource($v) ? (string) stream_get_contents($v) : (string) $v; }
 
+/** ¿Ya existe la columna donde se anota la interpretación (sql/migracion_interpretacion.sql)? */
+function aia_hay_ajustes(PDO $pdo): bool {
+    static $ok = null;
+    if ($ok === null) {
+        $ok = (bool) $pdo->query("SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'audio_borradores' AND column_name = 'ajustes'")->fetchColumn();
+    }
+    return $ok;
+}
+
+/** Recorta la ficha si la columna items.detalle tiene un largo máximo, para que no falle la aprobación. */
+function aia_recortar_detalle(PDO $pdo, string $detalle): string {
+    static $max = null;
+    if ($max === null) {
+        $max = (int) $pdo->query("SELECT character_maximum_length FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'items' AND column_name = 'detalle'")->fetchColumn();
+    }
+    if ($max <= 0 || aia_largo($detalle) <= $max) return $detalle;
+    preg_match('/^.{0,' . $max . '}/su', $detalle, $m);
+    return $m[0];
+}
+
 /** Genera un borrador por cada texto. Devuelve [creados, errores]. Respeta el tope mensual de caracteres. */
-function aia_generar(PDO $pdo, array $textos, string $idioma, string $voz, string $genero, float $velocidad, float $tono): array {
+function aia_generar(PDO $pdo, array $textos, string $idioma, string $voz, string $genero, float $velocidad, float $tono, array $opciones = []): array {
     if (el_es_voz($voz) ? !el_ok() : !aia_google_ok()) throw new RuntimeException('Falta la variable ' . (el_es_voz($voz) ? 'ELEVENLABS_API_KEY' : 'GOOGLE_TTS_API_KEY') . '.');
     if (!preg_match('/^[a-z]{2,3}-[A-Za-z0-9]{2,4}$/', $idioma) || !preg_match('/^[A-Za-z0-9._-]{3,80}$/', $voz)) throw new RuntimeException('Voz o idioma no válidos.');
     $velocidad = min(1.3, max(0.7, $velocidad)); $tono = min(6.0, max(-6.0, $tono));
+    $op = el_es_voz($voz) ? el_opciones($opciones) : null;
+    if ($op) {   // ElevenLabs: se guarda la velocidad realmente enviada (v4 no la admite) y no hay control de tono
+        $velocidad = (float) (el_ajustes($op, $velocidad)['speed'] ?? 1.0); $tono = 0.0;
+    }
     $creados = 0; $errores = [];
     foreach (array_slice($textos, 0, AIA_MAX_LOTE) as $i => $t) {
+        if ($op) $t = el_etiquetas($op) . $t;   // la emoción queda escrita en el texto del borrador
         $n = aia_largo($t);
         $etq = 'Texto ' . ($i + 1);
         if ($n < 3) { $errores[] = "$etq: es demasiado corto."; continue; }
         if ($n > AIA_MAX_CARACTERES) { $errores[] = "$etq: supera $n de " . AIA_MAX_CARACTERES . ' caracteres.'; continue; }
         if (aia_uso_mes($pdo) + $n > aia_limite_mensual()) { $errores[] = "$etq: se alcanzaría el tope mensual de " . number_format(aia_limite_mensual(), 0, ',', '.') . ' caracteres.'; continue; }
         try {
-            $mp3 = aia_sintetizar($t, $idioma, $voz, $velocidad, $tono);
+            $mp3 = aia_sintetizar($t, $idioma, $voz, $velocidad, $tono, $op);
         } catch (Throwable $ex) { $errores[] = "$etq: " . $ex->getMessage(); continue; }
         $pdo->beginTransaction();
-        $st = $pdo->prepare('INSERT INTO audio_borradores (texto, idioma, voz, genero, velocidad, tono, caracteres, mime, datos) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+        $st = $pdo->prepare('INSERT INTO audio_borradores (texto, idioma, voz, genero, velocidad, tono, caracteres, mime, datos) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id');
         $st->bindValue(1, $t); $st->bindValue(2, $idioma); $st->bindValue(3, $voz); $st->bindValue(4, $genero ?: null);
         $st->bindValue(5, $velocidad); $st->bindValue(6, $tono); $st->bindValue(7, $n, PDO::PARAM_INT); $st->bindValue(8, 'audio/mpeg');
         $st->bindValue(9, aia_lob($mp3), PDO::PARAM_LOB);
         $st->execute();
+        $nuevo = (int) $st->fetchColumn();
+        if ($op && aia_hay_ajustes($pdo)) {
+            $pdo->prepare('UPDATE audio_borradores SET ajustes = ? WHERE id = ?')->execute([el_resumen($op, $velocidad), $nuevo]);
+        }
         $pdo->prepare('INSERT INTO audio_tts_uso (caracteres, voz) VALUES (?, ?)')->execute([$n, $voz]);
         $pdo->commit();
         $creados++;
@@ -220,6 +249,12 @@ function aia_aprobar(PDO $pdo, array $ids, string $por): array {
                 $st->execute([$b['id']]);
                 if ($st->fetchColumn()) $detalle .= ' · editado con FFmpeg';
             }
+            if (aia_hay_ajustes($pdo)) {
+                $st = $pdo->prepare('SELECT ajustes FROM audio_borradores WHERE id = ?');
+                $st->execute([$b['id']]);
+                if ($a = $st->fetchColumn()) $detalle .= ' · ' . $a;
+            }
+            $detalle = aia_recortar_detalle($pdo, $detalle);
             $it = $pdo->prepare("INSERT INTO items (codigo, tipo, categoria, etiqueta, herramienta, archivo, activo, subtipo, detalle, verificado, verificado_por, verificado_en)
                                  VALUES (?, 'audio', ?, 'ia', ?, ?, TRUE, 'voz', ?, TRUE, ?, now()) RETURNING id");
             $it->execute([$codigo, banco_config()['tipos']['audio']['categoria'], $motor, $archivo, $detalle, $por]);
