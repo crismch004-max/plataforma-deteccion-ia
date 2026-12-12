@@ -5,6 +5,7 @@
 require __DIR__ . '/inc/db.php';
 require __DIR__ . '/inc/auth.php';
 require __DIR__ . '/inc/admin.php';
+require __DIR__ . '/inc/audios_ia.php';
 
 function media_error(int $codigo): void {
     http_response_code($codigo);
@@ -28,7 +29,7 @@ $token = (string) ($_GET['t'] ?? '');
 if (!preg_match('/^[a-f0-9]{32}$/', $token)) { media_error(404); }
 
 try {
-    $st = db()->prepare('SELECT tipo, archivo FROM items WHERE token = ?');
+    $st = db()->prepare('SELECT id, tipo, archivo FROM items WHERE token = ?');
     $st->execute([$token]);
     $item = $st->fetch();
 } catch (Throwable $ex) {
@@ -43,7 +44,18 @@ if (!empty($_GET['m'])) {   // miniatura, si existe; si no, el archivo original
     $mini = realpath($base . '/thumbs/' . pathinfo($item['archivo'], PATHINFO_FILENAME) . '.jpg');
     if ($mini !== false) { $ruta = $mini; }
 }
-if ($ruta === false || strpos($ruta, $base . DIRECTORY_SEPARATOR) !== 0 || !is_file($ruta)) { media_error(404); }
+if ($ruta === false || strpos($ruta, $base . DIRECTORY_SEPARATOR) !== 0 || !is_file($ruta)) {
+    // Audios generados con IA: si el archivo aún no llegó a las carpetas del servidor (GitHub + redespliegue), se sirve la copia de Neon.
+    if ($item['tipo'] === 'audio' && empty($_GET['m'])) {
+        try {
+            $bd = db()->prepare('SELECT mime, datos FROM item_audio_datos WHERE item_id = ?');
+            $bd->execute([$item['id']]);
+            $copia = $bd->fetch();
+        } catch (Throwable $ex) { error_log('media.php (copia en Neon): ' . $ex->getMessage()); $copia = false; }
+        if ($copia) { aia_enviar_bytes(aia_leer_lob($copia['datos']), $copia['mime']); }
+    }
+    media_error(404);
+}
 
 // El tipo se deduce del contenido, no de la extensión (hay archivos Opus/MP4 con extensión .mp3 o .png con JPEG).
 $mime = function_exists('finfo_open') ? (string) finfo_file(finfo_open(FILEINFO_MIME_TYPE), $ruta) : '';

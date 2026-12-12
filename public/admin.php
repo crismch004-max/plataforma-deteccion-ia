@@ -87,6 +87,7 @@ cabecera('Panel del investigador'); ?>
   <a class="btn btn-outline-dark" href="admin_csv.php?t=items">Descargar ítems (.csv)</a>
   <a class="btn btn-outline-dark" href="items.php">Ver ítems cargados</a>
   <a class="btn btn-outline-dark" href="admin_audios.php">Análisis técnico de audios</a>
+  <a class="btn btn-outline-dark" href="admin_banco_audios.php">Audios generados con IA</a>
 </p>
 
 <div class="row g-3 mb-4">
