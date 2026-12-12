@@ -11,6 +11,7 @@
 //   GOOGLE_TTS_URL, GITHUB_API_URL  solo para pruebas con servidores simulados
 
 require_once __DIR__ . '/elevenlabs.php';
+require_once __DIR__ . '/efectos_audio.php';
 
 const AIA_RUTA_REPO = 'public/items/audios';   // carpeta del repositorio donde se guardan los .mp3
 const AIA_MAX_CARACTERES = 1500;               // por audio (Google admite hasta 5000 bytes por solicitud)
@@ -214,12 +215,22 @@ function aia_aprobar(PDO $pdo, array $ids, string $por): array {
             $n = $nums[$i]; $codigo = aia_codigo($n); $archivo = aia_archivo($n);
             $motor = aia_motor($b['voz']);
             $detalle = $motor . ' · ' . $b['voz'] . ' · velocidad ' . $b['velocidad'] . ' · tono ' . $b['tono'];
+            if (ed_disponible($pdo)) {   // deja constancia en la ficha; los ajustes exactos quedan en audio_originales.edicion
+                $st = $pdo->prepare('SELECT 1 FROM audio_borradores WHERE id = ? AND editado IS NOT NULL');
+                $st->execute([$b['id']]);
+                if ($st->fetchColumn()) $detalle .= ' · editado con FFmpeg';
+            }
             $it = $pdo->prepare("INSERT INTO items (codigo, tipo, categoria, etiqueta, herramienta, archivo, activo, subtipo, detalle, verificado, verificado_por, verificado_en)
                                  VALUES (?, 'audio', ?, 'ia', ?, ?, TRUE, 'voz', ?, TRUE, ?, now()) RETURNING id");
             $it->execute([$codigo, banco_config()['tipos']['audio']['categoria'], $motor, $archivo, $detalle, $por]);
             $item_id = (int) $it->fetchColumn();
-            $pdo->prepare("INSERT INTO item_audio_datos (item_id, mime, datos, sha256) SELECT ?, mime, datos, encode(sha256(datos), 'hex') FROM audio_borradores WHERE id = ?")
+            $final = ed_disponible($pdo) ? 'COALESCE(editado, datos)' : 'datos';   // la versión editada, si la hay
+            $pdo->prepare("INSERT INTO item_audio_datos (item_id, mime, datos, sha256) SELECT ?, mime, $final, encode(sha256($final), 'hex') FROM audio_borradores WHERE id = ?")
                 ->execute([$item_id, $b['id']]);
+            if (ed_disponible($pdo)) {   // el original se conserva aparte, con los ajustes que se le aplicaron
+                $pdo->prepare('INSERT INTO audio_originales (item_id, mime, datos, edicion) SELECT ?, mime, datos, edicion FROM audio_borradores WHERE id = ? AND editado IS NOT NULL')
+                    ->execute([$item_id, $b['id']]);
+            }
             $pdo->prepare('INSERT INTO audio_ia_registro (numero, codigo, archivo, item_id, estado, motor, idioma, voz, genero, velocidad, tono, texto, caracteres, creado_por)
                            VALUES (?, ?, ?, ?, \'activo\', ?, ?, ?, ?, ?, ?, ?, ?, ?)')
                 ->execute([$n, $codigo, $archivo, $item_id, $motor, $b['idioma'], $b['voz'], $b['genero'], $b['velocidad'], $b['tono'], $b['texto'], $b['caracteres'], $por]);

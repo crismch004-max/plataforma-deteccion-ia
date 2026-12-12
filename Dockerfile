@@ -1,8 +1,8 @@
 FROM php:8.2-apache
 
-# Extensión de PostgreSQL para PHP (pdo_pgsql)
+# Extensión de PostgreSQL para PHP (pdo_pgsql) y ffmpeg (editor de audios del panel)
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libpq-dev \
+    && apt-get install -y --no-install-recommends libpq-dev ffmpeg \
     && docker-php-ext-install pdo_pgsql \
     && rm -rf /var/lib/apt/lists/*
 

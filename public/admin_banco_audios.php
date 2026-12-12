@@ -19,7 +19,8 @@ $pdo = db();
 
 // Reproducción de un borrador (solo administrador)
 if (isset($_GET['borrador'])) {
-    $st = $pdo->prepare('SELECT mime, datos FROM audio_borradores WHERE id = ?');
+    $columna = (($_GET['v'] ?? '') === 'editado' && ed_disponible($pdo)) ? 'COALESCE(editado, datos)' : 'datos';
+    $st = $pdo->prepare("SELECT mime, $columna AS datos FROM audio_borradores WHERE id = ?");
     $st->execute([(int) $_GET['borrador']]);
     $b = $st->fetch();
     if (!$b) { http_response_code(404); exit; }
@@ -30,6 +31,7 @@ function flash(string $tipo, string $texto): void { $_SESSION['aia_flash'][] = [
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $accion = $_POST['accion'] ?? '';
+    $destino = 'admin_banco_audios.php';
     try {
         if (!csrf_valido()) {
             flash('danger', 'La sesión expiró. Intenta de nuevo.');
@@ -45,6 +47,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($n) { flash('success', "Se generaron $n borrador(es). Escúchalos y apruébalos para incorporarlos al banco."); }
                 foreach ($errores as $e_) { flash('danger', $e_); }
             }
+        } elseif ($accion === 'previsualizar' || $accion === 'restaurar') {
+            $id = (int) ($_POST['borrador'] ?? 0);
+            if (!ed_disponible($pdo)) { flash('warning', 'Primero ejecuta sql/migracion_efectos.sql en la base de datos.'); }
+            elseif ($accion === 'restaurar') { ed_restaurar($pdo, $id); flash('success', "Borrador $id restaurado al audio original."); }
+            else { ed_previsualizar($pdo, $id, ed_params($_POST)); flash('success', "Cambios aplicados al borrador $id. Escúchalo antes de aprobar."); }
+            $destino = 'admin_banco_audios.php?abrir=' . $id . '#editar-' . $id;
         } elseif ($accion === 'aprobar') {
             $r = aia_aprobar($pdo, (array) ($_POST['borradores'] ?? []), 'admin');
             flash('success', 'Incorporados al banco: ' . implode(', ', $r['codigos']) . '. Quedaron guardados en Neon.');
@@ -75,7 +83,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         error_log('admin_banco_audios: ' . $ex->getMessage());
         flash('danger', 'No se pudo completar la acción: ' . $ex->getMessage());
     }
-    header('Location: admin_banco_audios.php'); exit;
+    header('Location: ' . $destino); exit;
 }
 
 $mensajes = $_SESSION['aia_flash'] ?? []; unset($_SESSION['aia_flash']);
@@ -92,7 +100,8 @@ if (!empty($GLOBALS['aia_aviso_voces'])) { $mensajes[] = ['warning', $GLOBALS['a
 $error_bd = '';
 $borradores = $ia = $reales = $registro = []; $uso = 0; $huerfanos = [];
 try {
-    $borradores = $pdo->query('SELECT id, texto, idioma, voz, genero, velocidad, tono, caracteres, creado_en FROM audio_borradores ORDER BY id')->fetchAll();
+    $extra = ed_disponible($pdo) ? ', edicion, md5(editado) AS marca' : '';
+    $borradores = $pdo->query("SELECT id, texto, idioma, voz, genero, velocidad, tono, caracteres, creado_en$extra FROM audio_borradores ORDER BY id")->fetchAll();
     $uso = aia_uso_mes($pdo);
     $consulta = "SELECT i.id, i.codigo, i.archivo, i.activo, i.retirado, i.herramienta, i.detalle,
                         (SELECT COUNT(*) FROM respuestas r WHERE r.item_id = i.id) AS respuestas,
@@ -189,7 +198,8 @@ cabecera('Audios generados con IA'); ?>
     <thead><tr><th scope="col"><span class="visually-hidden">Seleccionar</span></th><th scope="col">Audio</th><th scope="col">Texto</th><th scope="col">Voz</th><th scope="col">Caracteres</th></tr></thead><tbody>
     <?php foreach ($borradores as $b): ?>
       <tr><td><input class="form-check-input" type="checkbox" name="borradores[]" value="<?= (int) $b['id'] ?>" aria-label="Seleccionar borrador <?= (int) $b['id'] ?>"></td>
-        <td><audio controls preload="none" src="admin_banco_audios.php?borrador=<?= (int) $b['id'] ?>" style="max-width:240px"></audio></td>
+        <td><audio controls preload="none" src="admin_banco_audios.php?borrador=<?= (int) $b['id'] ?><?= empty($b['edicion']) ? '' : '&amp;v=editado&amp;h=' . e((string) $b['marca']) ?>" style="max-width:240px"></audio>
+          <?= empty($b['edicion']) ? '' : '<div><span class="badge text-bg-warning">modificado: se aprobará esta versión</span></div>' ?></td>
         <td><?= e($b['texto']) ?></td><td><?= e($titulos[$b['voz']] ?? $b['voz']) ?><br><span class="small text-muted">vel. <?= e((string) $b['velocidad']) ?> · tono <?= e((string) $b['tono']) ?></span></td><td><?= (int) $b['caracteres'] ?></td></tr>
     <?php endforeach; ?></tbody></table></div>
   <p class="d-flex flex-wrap gap-2">
@@ -197,6 +207,17 @@ cabecera('Audios generados con IA'); ?>
     <button class="btn btn-outline-danger" type="submit" name="accion" value="descartar">Descartar seleccionados</button>
   </p>
 </form>
+<?php endif; ?>
+
+<?php if ($borradores): ?>
+  <h2 class="h5 mt-4">Editar antes de aprobar</h2>
+  <?php if (!ed_disponible($pdo)): ?>
+    <div class="alert alert-info" role="status">Para editar audios, ejecuta <code>sql/migracion_efectos.sql</code> en la base de datos.</div>
+  <?php else: ?>
+    <p class="small text-muted">Los ajustes se aplican siempre sobre el original, que no se modifica. Para comparar de forma justa, conviene que los audios reales y los generados tengan una calidad parecida.</p>
+    <?php foreach ($borradores as $b) { ed_editor($b, (int) ($_GET['abrir'] ?? 0) === (int) $b['id']); } ?>
+    <script src="assets/efectos.js?v=<?= (int) @filemtime(__DIR__ . '/assets/efectos.js') ?>"></script>
+  <?php endif; ?>
 <?php endif; ?>
 
 <h2 class="h5 mt-4">3. Audios generados con IA en el banco</h2>
