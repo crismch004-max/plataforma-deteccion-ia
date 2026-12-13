@@ -2,7 +2,7 @@
 document.querySelectorAll('.ajuste').forEach(function (caja) {
   var db = caja.querySelector('.ajuste-db'), max = caja.querySelector('.ajuste-max');
   var casilla = caja.querySelector('input[type=checkbox]'), texto = caja.querySelector('.ajuste-cambios');
-  var audio = caja.querySelector('.ajuste-despues'), pedido = 0;
+  var audio = caja.querySelector('.ajuste-despues'), boton = caja.querySelector('.ajuste-preparar'), pedido = 0;
 
   function mostrar() {
     db.parentNode.querySelector('output').textContent = (db.value > 0 ? '+' : '') + db.value + ' dB';
@@ -12,6 +12,8 @@ document.querySelectorAll('.ajuste').forEach(function (caja) {
 
   function preparar() {
     var url = 'admin_analisis.php?ajustado=' + caja.dataset.id + '&db=' + db.value + '&max=' + max.value, n = ++pedido;
+    boton.hidden = true;
+    audio.hidden = false;
     audio.pause();
     audio.removeAttribute('src');
     audio.load();
@@ -38,5 +40,7 @@ document.querySelectorAll('.ajuste').forEach(function (caja) {
   casilla.addEventListener('change', function () {
     document.getElementById('guardar-ajustes').disabled = !document.querySelector('.ajuste input[type=checkbox]:checked');
   });
+  boton.addEventListener('click', preparar);
   mostrar();
+  if (caja.dataset.auto) preparar();   // con un solo audio no hace falta pedirlo
 });

@@ -400,6 +400,7 @@ function aia_sha_git(string $datos): string { return sha1('blob ' . strlen($dato
 
 /** Un solo commit con varios cambios: [ruta => contenido binario] para agregar o actualizar, [ruta => null] para borrar. Devuelve el sha del commit. */
 function aia_gh_commit(array $cambios, string $mensaje): string {
+    $mensaje .= ' [skip render]';   // Render no vuelve a desplegar: los archivos nuevos ya se leen desde Neon
     for ($intento = 1; ; $intento++) {
         $ref = aia_gh('GET', '/git/ref/heads/' . rawurlencode(aia_rama()));
         $padre = $ref['object']['sha'];
@@ -452,7 +453,7 @@ function aia_sincronizar_github(PDO $pdo): array {
         $up = $pdo->prepare("UPDATE audio_ia_registro SET github_estado = 'ok', github_error = NULL, github_commit = COALESCE(?, github_commit), actualizado_en = now() WHERE numero = ANY (?::int[])");
         $up->execute([$commit, '{' . implode(',', $ya_ok) . '}']);
         if ($borr) { $pdo->prepare("UPDATE audio_borrados SET github_estado = 'ok' WHERE id = ANY (?::int[])")->execute(['{' . implode(',', array_column($borr, 'id')) . '}']); }
-        $msg = "GitHub actualizado: $subidos subido(s), $borrados eliminado(s)." . ($commit ? ' Render puede tardar unos minutos en redesplegar el sitio.' : '');
+        $msg = "GitHub actualizado: $subidos subido(s), $borrados eliminado(s)." . ($commit ? ' El sitio no se reinicia: ya usa la copia de Neon.' : '');
         if ($sin_datos) { $msg .= ' Sin copia en Neon (no se pudo subir): ' . implode(', ', $sin_datos) . '.'; }
         return [!$sin_datos, $msg];
     } catch (Throwable $ex) {

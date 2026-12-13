@@ -1,10 +1,13 @@
 <?php
 // Sesión del participante. El usuario y la contraseña sirven para volver y continuar el estudio.
+require_once __DIR__ . '/sesion_bd.php';
+
 function sesion_participante(): void {
     if (session_status() === PHP_SESSION_ACTIVE) { return; }
     $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
           || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');   // Render termina HTTPS en su proxy
     session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'secure' => $https, 'httponly' => true, 'samesite' => 'Lax']);
+    sesiones_en_bd();
     session_start();
 }
 

@@ -33,7 +33,7 @@ function aj_fuente(PDO $pdo, array $item, ?float $objetivo, ?float $limite): arr
     $st = $pdo->prepare('SELECT datos, parametros FROM audio_ajustes WHERE item_id = ?'); $st->execute([$item['id']]);
     $o = $st->fetch();
     $bytes = $o ? aia_leer_lob($o['datos']) : an_bytes($pdo, $item);
-    $an = an_analizar($bytes, 'audio', true);
+    $an = an_analizar($pdo, hash('sha256', $bytes), fn() => $bytes, 'audio', true);
     if (!empty($an['error'])) throw new RuntimeException($item['codigo'] . ': ' . $an['error']);
     $dif = ($objetivo === null || $an['volumen'] === null) ? 0.0 : $objetivo - $an['volumen'];
     $recomendado = abs($dif) >= AJ_DIF_VOLUMEN ? (int) max(-AJ_MAX_DB, min(AJ_MAX_DB, round($dif))) : 0;
@@ -42,6 +42,15 @@ function aj_fuente(PDO $pdo, array $item, ?float $objetivo, ?float $limite): arr
     return ['bytes' => $bytes, 'an' => $an, 'ajustado' => (bool) $o, 'recomendado' => $recomendado, 'tope' => $tope,
             'db' => (int) ($guardado['db'] ?? $recomendado),
             'max' => (int) min($tope, $guardado['max'] ?? ($limite ?? $tope))];
+}
+
+/** Lo que se cambiaría con los valores propuestos, sin llamar a FFmpeg (el texto exacto sale al preparar el audio). */
+function aj_previsto(array $f): array {
+    $c = [];
+    if ($f['max'] < $f['tope']) $c[] = 'Recorta a ' . $f['max'] . ' s como máximo';
+    if ($f['db']) $c[] = ($f['db'] > 0 ? 'Sube' : 'Baja') . ' el volumen ' . abs($f['db']) . ' dB';
+    if ($f['an']['codec'] !== 'MP3') $c[] = 'Convierte de ' . $f['an']['codec'] . ' a MP3';
+    return $c;
 }
 
 /** Momento (en segundos) donde cortar para no pasar de $max: la última pausa; si no hay, el punto más silencioso. [segundos, ¿había pausa?] */

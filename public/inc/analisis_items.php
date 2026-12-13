@@ -156,38 +156,76 @@ function an_bytes(PDO $pdo, array $item): string {
     throw new RuntimeException('No se encontró el archivo.');
 }
 
-/** Análisis de un ítem, con caché. Si $calcular es false y no está en caché devuelve null. */
-function an_item(PDO $pdo, array $item, bool $calcular): ?array {
-    return an_analizar(an_bytes($pdo, $item), $item['tipo'], $calcular);
+/* Los resultados se guardan en Neon (tabla analisis_cache, se crea sola): Render borra sus archivos temporales
+   en cada reinicio y volver a analizar todo es muy lento en el plan gratuito. La clave cambia si cambia el archivo. */
+function an_cache(PDO $pdo, string $sql, array $v): PDOStatement {
+    try {
+        $st = $pdo->prepare($sql); $st->execute($v);
+    } catch (PDOException $ex) {
+        if ($ex->getCode() !== '42P01') throw $ex;
+        $pdo->exec('CREATE TABLE IF NOT EXISTS analisis_cache (clave VARCHAR(90) PRIMARY KEY, datos TEXT NOT NULL, creado_en TIMESTAMPTZ NOT NULL DEFAULT now())');
+        $st = $pdo->prepare($sql); $st->execute($v);
+    }
+    return $st;
 }
 
-/** Análisis de unos bytes ya leídos. 'huella' cambia cuando cambia el archivo (evita que el navegador repita uno viejo). */
-function an_analizar(string $bytes, string $tipo, bool $calcular): ?array {
-    $huella = substr(sha1($bytes), 0, 8);
-    $cache = sys_get_temp_dir() . '/analisis_' . AN_VERSION . '_' . sha1($tipo . $bytes) . '.json';
-    if (is_file($cache)) { $r = json_decode((string) file_get_contents($cache), true); if (is_array($r)) return $r + ['huella' => $huella]; }
+function an_cache_leer(PDO $pdo, string $clave): ?string {
+    static $todos = null;   // los análisis son pequeños: se traen juntos en una sola consulta
+    if (str_starts_with($clave, 'a')) {
+        $todos ??= an_cache($pdo, "SELECT clave, datos FROM analisis_cache WHERE clave LIKE 'a%'", [])->fetchAll(PDO::FETCH_KEY_PAIR);
+        return $todos[$clave] ?? null;
+    }
+    $d = an_cache($pdo, 'SELECT datos FROM analisis_cache WHERE clave = ?', [$clave])->fetchColumn();
+    return $d === false ? null : (string) $d;
+}
+
+function an_cache_guardar(PDO $pdo, string $clave, string $datos): void {
+    an_cache($pdo, 'INSERT INTO analisis_cache (clave, datos) VALUES (?, ?) ON CONFLICT (clave) DO NOTHING', [$clave, $datos]);
+}
+
+/** Huella SHA-256 del archivo publicado, sin descargarlo de la base. */
+function an_huella(PDO $pdo, array $item): string {
+    static $neon = null;
+    $neon ??= $pdo->query('SELECT item_id, sha256 FROM item_audio_datos')->fetchAll(PDO::FETCH_KEY_PAIR);
+    if (!empty($neon[$item['id']])) return $neon[$item['id']];
+    $f = __DIR__ . '/../items/' . $item['archivo'];
+    return !array_key_exists($item['id'], $neon) && is_file($f) ? (string) hash_file('sha256', $f) : hash('sha256', an_bytes($pdo, $item));
+}
+
+/** Análisis de un ítem. Si $calcular es false y no está guardado devuelve null. */
+function an_item(PDO $pdo, array $item, bool $calcular): ?array {
+    return an_analizar($pdo, an_huella($pdo, $item), fn() => an_bytes($pdo, $item), $item['tipo'], $calcular);
+}
+
+/** $sha: huella SHA-256 del contenido; $leer: entrega los bytes (solo se llama si hay que analizar). */
+function an_analizar(PDO $pdo, string $sha, callable $leer, string $tipo, bool $calcular): ?array {
+    $huella = substr($sha, 0, 8);   // cambia con el archivo: evita que el navegador repita uno viejo
+    $clave = 'a' . AN_VERSION . '_' . $tipo . '_' . $sha;
+    $r = json_decode((string) an_cache_leer($pdo, $clave), true);
+    if (is_array($r)) return $r + ['huella' => $huella];
     if (!$calcular) return null;
     $tmp = tempnam(sys_get_temp_dir(), 'ite');
     try {
-        file_put_contents($tmp, $bytes);
+        file_put_contents($tmp, $leer());
         $r = $tipo === 'audio' ? an_audio($tmp) : an_imagen($tmp);
+        an_cache_guardar($pdo, $clave, (string) json_encode($r));
     } catch (Throwable $ex) {
-        $r = ['error' => $ex->getMessage()];
+        $r = ['error' => $ex->getMessage()];   // los errores no se guardan: se reintenta la próxima vez
     } finally { @unlink($tmp); }
-    @file_put_contents($cache, json_encode($r));
     return $r + ['huella' => $huella];
 }
 
 /** Imagen PNG del espectrograma de un audio. */
-function an_espectrograma(string $bytes): string {
-    $cache = sys_get_temp_dir() . '/espectro_' . sha1($bytes) . '.png';
-    if (is_file($cache)) return (string) file_get_contents($cache);
+function an_espectrograma(PDO $pdo, array $item): string {
+    $clave = 'e_' . an_huella($pdo, $item);
+    $guardado = an_cache_leer($pdo, $clave);
+    if ($guardado !== null) return (string) base64_decode($guardado);
     $ent = tempnam(sys_get_temp_dir(), 'esp'); $sal = $ent . '.png';
     try {
-        file_put_contents($ent, $bytes);
+        file_put_contents($ent, an_bytes($pdo, $item));
         an_ffmpeg(['-i', $ent, '-t', '120', '-lavfi', 'aformat=channel_layouts=mono,showspectrumpic=s=420x180:legend=1', '-frames:v', '1', $sal]);
         $png = (string) file_get_contents($sal);
-        @file_put_contents($cache, $png);
+        an_cache_guardar($pdo, $clave, base64_encode($png));
         return $png;
     } finally { @unlink($ent); @unlink($sal); }
 }

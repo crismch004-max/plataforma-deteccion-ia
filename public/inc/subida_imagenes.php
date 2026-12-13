@@ -199,7 +199,7 @@ function img_sincronizar_github(PDO $pdo): array {
         }
         if ($cambios) aia_gh_commit($cambios, "Imagenes: $subidas agregada(s), $borradas eliminada(s) desde el panel de administrador");
         if ($borr) $pdo->prepare("UPDATE audio_borrados SET github_estado = 'ok' WHERE id = ANY (?::int[])")->execute(['{' . implode(',', array_column($borr, 'id')) . '}']);
-        return [true, $cambios ? "GitHub actualizado: $subidas subida(s), $borradas eliminada(s). Render puede tardar unos minutos en redesplegar el sitio." : 'GitHub ya estaba al día.'];
+        return [true, $cambios ? "GitHub actualizado: $subidas subida(s), $borradas eliminada(s). El sitio no se reinicia: ya usa la copia de Neon." : 'GitHub ya estaba al día.'];
     } catch (Throwable $ex) {
         return [false, 'No se pudo sincronizar con GitHub: ' . $ex->getMessage() . '. Los cambios en Neon se conservaron.'];
     }

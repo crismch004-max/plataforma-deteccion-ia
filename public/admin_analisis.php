@@ -71,7 +71,7 @@ if (isset($_GET['espectro'])) {
     $st->execute([(int) $_GET['espectro']]);
     $item = $st->fetch();
     if (!$item) { http_response_code(404); exit; }
-    try { $png = an_espectrograma(an_bytes($pdo, $item)); }
+    try { $png = an_espectrograma($pdo, $item); }
     catch (Throwable $ex) { error_log('admin_analisis: ' . $ex->getMessage()); http_response_code(500); exit; }
     header('Content-Type: image/png'); header('Cache-Control: private, max-age=3600');
     echo $png; exit;
@@ -169,21 +169,21 @@ cabecera('Análisis técnico'); ?>
 <?php elseif ($pedidos): ?>
 
 <h2 class="h4 mt-3">Escucha antes de guardar</h2>
-<p>Todavía no se ha cambiado nada. Las barras ya traen el valor recomendado; muévelas si quieres más o menos y compara antes de guardar.</p>
+<p>Todavía no se ha cambiado nada. Las barras ya traen el valor recomendado; muévelas si quieres más o menos y compara antes de guardar.<?= count($pedidos) > 1 ? ' Cada audio se prepara cuando lo pides, para que la página no se ponga lenta.' : '' ?></p>
 <form method="post" action="admin_analisis.php">
   <?= csrf_campo() ?>
   <?php $listos = 0; @set_time_limit(300); aj_tabla($pdo); foreach ($pedidos as $id): $fila = $por_id[$id];
       try {
           $f = aj_fuente($pdo, $fila, $objetivo, $ajustables[$id]['max'] ?? null);
-          $r = aj_procesar($f['bytes'], $f['an'], $f['db'], $f['max']); $fallo = '';
+          $previsto = aj_previsto($f); $fallo = '';
       } catch (Throwable $ex) { error_log('admin_analisis: ' . $ex->getMessage()); $f = null; $fallo = $ex->getMessage(); }
       if (!$f): ?><div class="alert alert-danger"><?= e($fila['codigo'] . ': ' . $fallo) ?></div><?php continue; endif;
       $st = $pdo->prepare('SELECT COUNT(*) FROM respuestas WHERE item_id = ?'); $st->execute([$id]); $respuestas = (int) $st->fetchColumn();
-      if ($r['cambios']) $listos++; ?>
-    <div class="border rounded p-3 mb-3 ajuste" data-id="<?= (int) $id ?>" data-recomendado="<?= (int) $f['recomendado'] ?>">
+      if ($previsto) $listos++; ?>
+    <div class="border rounded p-3 mb-3 ajuste" data-id="<?= (int) $id ?>" data-recomendado="<?= (int) $f['recomendado'] ?>"<?= count($pedidos) === 1 ? ' data-auto="1"' : '' ?>>
       <div class="form-check mb-2">
-        <input class="form-check-input" type="checkbox" name="guardar[]" value="<?= (int) $id ?>" id="g<?= (int) $id ?>"<?= $r['cambios'] ? ' checked' : ' disabled' ?>>
-        <label class="form-check-label" for="g<?= (int) $id ?>"><strong><?= e($fila['codigo']) ?></strong> · <span class="ajuste-cambios" aria-live="polite"><?= e(implode(' · ', $r['cambios']) ?: 'Sin cambios: mueve una barra') ?></span></label>
+        <input class="form-check-input" type="checkbox" name="guardar[]" value="<?= (int) $id ?>" id="g<?= (int) $id ?>"<?= $previsto ? ' checked' : ' disabled' ?>>
+        <label class="form-check-label" for="g<?= (int) $id ?>"><strong><?= e($fila['codigo']) ?></strong> · <span class="ajuste-cambios" aria-live="polite"><?= e(implode(' · ', $previsto) ?: 'Sin cambios: mueve una barra') ?></span></label>
       </div>
       <div class="row g-3 mb-2">
         <div class="col-md-6">
@@ -196,11 +196,13 @@ cabecera('Análisis técnico'); ?>
         </div>
       </div>
       <div class="alert alert-warning py-1 small ajuste-fuerte" hidden>Se oirá claramente más fuerte que los demás, y eso también puede dar una pista.</div>
-      <div class="alert alert-warning py-1 small ajuste-pausa"<?= $r['sin_pausa'] ? '' : ' hidden' ?>>No se encontró una pausa clara: comprueba que el final no corte una palabra.</div>
+      <div class="alert alert-warning py-1 small ajuste-pausa" hidden>No se encontró una pausa clara: comprueba que el final no corte una palabra.</div>
       <?php if ($respuestas): ?><div class="alert alert-warning py-1 small">Este audio ya tiene <?= $respuestas ?> respuesta(s), que corresponden a la versión actual.</div><?php endif; ?>
       <div class="row g-2">
         <div class="col-md-6"><div class="small fw-semibold">Antes (como está ahora)</div><audio controls preload="none" class="w-100" src="media.php?t=<?= e((string) $fila['token']) ?>&amp;v=<?= e($fila['an']['huella']) ?>"></audio></div>
-        <div class="col-md-6"><div class="small fw-semibold">Después</div><audio controls preload="none" class="w-100 ajuste-despues" src="admin_analisis.php?ajustado=<?= (int) $id ?>&amp;db=<?= (int) $f['db'] ?>&amp;max=<?= (int) $f['max'] ?>"></audio></div>
+        <div class="col-md-6"><div class="small fw-semibold">Después</div>
+          <button type="button" class="btn btn-sm btn-outline-primary ajuste-preparar">Preparar y escuchar</button>
+          <audio controls preload="none" class="w-100 ajuste-despues" hidden></audio></div>
       </div>
     </div>
   <?php endforeach; ?>

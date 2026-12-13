@@ -1,4 +1,6 @@
 <?php
+require_once __DIR__ . '/sesion_bd.php';
+
 const CLAVE_MIN = 8;
 const CLAVE_MAX = 72;
 const INTENTOS_MAX = 5;
@@ -13,6 +15,7 @@ function iniciar_sesion(): void {
     ini_set('session.gc_maxlifetime', '7200');
     ini_set('session.use_strict_mode', '1');
     session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'secure' => $https, 'httponly' => true, 'samesite' => 'Lax']);
+    sesiones_en_bd();
     session_start();
 }
 
