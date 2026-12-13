@@ -282,8 +282,9 @@ function an_problemas(array $filas, string $tipo): array {
     $res = [];
     foreach ($filas as $f) {
         $a = $f['an']; $e_ = $f['etiqueta']; $o = $e_ === 'ia' ? 'real' : 'ia'; $l = [];
-        $avisa = function (string $rasgo, bool $solo, string $nivel, string $texto, string $arreglo) use (&$l): void {
-            $l[] = compact('rasgo', 'solo', 'nivel', 'texto', 'arreglo');
+        $avisa = function (string $rasgo, bool $solo, string $nivel, string $texto, string $arreglo, ?float $ajuste = null) use (&$l): void {
+            // 'ajuste': lo puede corregir el botón «Ajustar» (en la duración, es el máximo de segundos).
+            $l[] = compact('rasgo', 'solo', 'nivel', 'texto', 'arreglo', 'ajuste');
         };
         if (!empty($a['error'])) {
             $avisa('error', false, 'urgente', 'El archivo no se pudo leer: ' . $a['error'], 'Reemplazarlo por otro archivo.');
@@ -291,26 +292,26 @@ function an_problemas(array $filas, string $tipo): array {
             $v = $otro($e_, 'duracion');
             if ($v && $a['duracion'] > max($v) * 1.15 && $a['duracion'] > max($v) + 2) {
                 $avisa('duracion', true, 'urgente', 'Dura ' . an_num($a['duracion'], 0) . ' s, más que cualquiera de ' . $grupo[$o] . ' (máximo ' . an_num(max($v), 0) . ' s).',
-                       'Recortarlo a unos ' . an_num($med($v), 0) . ' s y volver a subirlo.');
+                       '«Ajustar» lo recorta en una pausa.', floor(max($v)));
             } elseif ($v && $a['duracion'] < min($v) * 0.75) {
                 $avisa('duracion', true, 'urgente', 'Dura ' . an_num($a['duracion'], 0) . ' s, menos que cualquiera de ' . $grupo[$o] . '.', 'Usar un fragmento más largo.');
             }
             if ($a['volumen'] !== null && count($vol) >= 3 && abs($a['volumen'] - $vol_med) >= 6) {
                 $bajo = $a['volumen'] < $vol_med;
                 $avisa('volumen', false, abs($a['volumen'] - $vol_med) >= 10 ? 'urgente' : 'revisar',
-                       'Se oye ' . (abs($a['volumen'] - $vol_med) >= 10 ? 'mucho ' : '') . ($bajo ? 'más bajo' : 'más fuerte') . ' que los demás.', 'Igualar el volumen y volver a subirlo.');
+                       'Se oye ' . (abs($a['volumen'] - $vol_med) >= 10 ? 'mucho ' : '') . ($bajo ? 'más bajo' : 'más fuerte') . ' que los demás.', '«Ajustar» iguala el volumen.', 1.0);
             }
             $v = $otro($e_, 'hasta_khz');
             if ($v && $a['hasta_khz'] !== null && $a['hasta_khz'] < min($v) * 0.8) {
-                $avisa('hasta_khz', true, 'revisar', 'Suena apagado (casi sin sonidos agudos), y ninguno de ' . $grupo[$o] . ' suena así.', 'Usar una grabación más clara.');
+                $avisa('hasta_khz', true, 'revisar', 'Suena apagado (casi sin sonidos agudos), y ninguno de ' . $grupo[$o] . ' suena así.', 'Reemplazarlo por una grabación más clara («Ajustar» no puede recuperar lo perdido).');
             }
             $v = $otro($e_, 'fondo');
             if ($v && $a['fondo'] > max($v) * 1.2) {
-                $avisa('fondo', true, 'revisar', 'El silencio de fondo es total, más limpio que en cualquiera de ' . $grupo[$o] . '.', 'Usar una grabación con algo de ruido ambiente natural.');
+                $avisa('fondo', true, 'revisar', 'El silencio de fondo es total, más limpio que en cualquiera de ' . $grupo[$o] . '.', 'Reemplazarlo por una grabación con algo de ruido ambiente natural.');
             }
             $v = $otro($e_, 'codec');
             if ($v && !in_array($a['codec'], $v, true)) {
-                $avisa('codec', true, 'detalle', 'Está en formato ' . $a['codec'] . ', que no usa ninguno de ' . $grupo[$o] . '.', 'Convertir todos al mismo formato (MP3).');
+                $avisa('codec', true, 'detalle', 'Está en formato ' . $a['codec'] . ', que no usa ninguno de ' . $grupo[$o] . '.', '«Ajustar» lo convierte a MP3.', 1.0);
             }
         } else {
             $formas = $otro($e_, 'forma');
