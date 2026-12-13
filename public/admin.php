@@ -78,9 +78,7 @@ cabecera('Panel del investigador'); ?>
   </form>
 </div>
 
-<?php if ($error_db): ?><div class="alert alert-danger" role="alert"><?= e($error_db) ?></div>
-<?php elseif ($r['respuestas'] === 0): ?><div class="alert alert-info" role="status">Aún no hay respuestas registradas.</div>
-<?php else: ?>
+<?php if (!$error_db): /* Los botones de administración se muestran aunque todavía no haya respuestas. */ ?>
 <p class="d-flex flex-wrap gap-2">
   <a class="btn btn-primary" href="admin_csv.php?t=respuestas">Descargar respuestas (.csv)</a>
   <a class="btn btn-outline-dark" href="admin_csv.php?t=respuestas&amp;sep=pc">Versión para Excel en español</a>
@@ -90,6 +88,11 @@ cabecera('Panel del investigador'); ?>
   <a class="btn btn-outline-dark" href="admin_banco_audios.php">Audios generados con IA</a>
   <a class="btn btn-outline-dark" href="admin_imagenes.php">Imágenes del banco</a>
 </p>
+<?php endif; ?>
+
+<?php if ($error_db): ?><div class="alert alert-danger" role="alert"><?= e($error_db) ?></div>
+<?php elseif ($r['respuestas'] === 0): ?><div class="alert alert-info" role="status">Aún no hay respuestas registradas.</div>
+<?php else: ?>
 
 <div class="row g-3 mb-4">
   <div class="col-sm-6 col-lg-3"><div class="tarjeta-dato"><div class="valor"><?= $r['completos'] ?> / <?= $r['evaluaciones'] ?></div>Evaluaciones terminadas (<?= $r['participantes'] ?> participantes)</div></div>
