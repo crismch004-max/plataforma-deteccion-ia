@@ -286,3 +286,12 @@ body:has(dialog[open]) { overflow: hidden; }
 /* Acceso del equipo investigador: esquina inferior izquierda de la pantalla de inicio de sesion */
 .acceso-admin { position: fixed; left: 1rem; bottom: 1rem; display: inline-flex; align-items: center; gap: .4rem; background: #fff; }
 @media (max-width: 800px) { .acceso-admin { position: static; margin-top: 1rem; } }
+
+/* Panel del investigador: secciones y tarjetas de herramientas */
+.seccion { font-size: 1.3rem; margin: 2rem 0 .15rem; padding-top: 1.25rem; border-top: 1px solid var(--borde); }
+.accion { display: flex; flex-direction: column; height: 100%; border: 1px solid var(--borde); border-radius: 1rem; padding: 1.1rem 1.2rem; background: #fff; box-shadow: 0 2px 8px rgba(15, 23, 42, .04); }
+.accion-cab { display: flex; align-items: center; gap: .75rem; margin-bottom: .6rem; }
+.accion h3 { font-size: 1.1rem; font-weight: 700; margin: 0; }
+.accion p { font-size: .95rem; margin-bottom: .6rem; }
+.accion .accion-dato { align-self: flex-start; background: var(--suave); color: var(--azul-oscuro); font-weight: 600; font-size: .85rem; border-radius: 2rem; padding: .2rem .75rem; }
+.accion-botones { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: auto; padding-top: .25rem; }
