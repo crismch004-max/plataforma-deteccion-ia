@@ -8,6 +8,7 @@ require __DIR__ . '/inc/banco.php';
 require __DIR__ . '/inc/test.php';
 require __DIR__ . '/inc/audios_ia.php';
 require __DIR__ . '/inc/estudio_audio.php';
+require __DIR__ . '/inc/subida_audios.php';
 
 if (!admin_ok()) {
     http_response_code(403);
@@ -41,6 +42,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['ajax'])) {
         echo json_encode(['ok' => false, 'error' => $ex->getMessage()]);
     }
     exit;
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$_POST && !empty($_SERVER['CONTENT_LENGTH'])) {   // PHP descarta todo si se supera el límite
+    flash('danger', 'Los archivos superan el tamaño permitido. Sube menos audios a la vez (máximo 15 MB cada uno).');
+    header('Location: admin_banco_audios.php#reales'); exit;
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -80,18 +86,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $ids = array_values(array_filter(array_map('intval', (array) ($_POST['borradores'] ?? []))));
             if ($ids) { $pdo->prepare('DELETE FROM audio_borradores WHERE id = ANY (?::int[])')->execute(['{' . implode(',', $ids) . '}']); flash('success', 'Audio descartado.'); }
             else { flash('warning', 'No seleccionaste ningún borrador.'); }
-        } elseif ($accion === 'retirar' || $accion === 'reactivar') {
-            $n = aia_retirar($pdo, (array) ($_POST['items'] ?? []), $accion === 'retirar');
-            flash($n ? 'success' : 'warning', $n ? ($accion === 'retirar' ? "$n audio(s) retirado(s) del banco (se conserva su historial)." : "$n audio(s) reactivado(s).") : 'No se modificó ningún audio.');
-        } elseif ($accion === 'eliminar') {
-            [$el, $rech] = aia_eliminar($pdo, (array) ($_POST['items'] ?? []));
-            if ($el) {
-                flash('success', 'Eliminados de Neon: ' . implode(', ', $el) . '.');
+        } elseif ($accion === 'subir_reales') {
+            [$agregados, $errores] = sub_audios_reales($pdo, $_FILES['audios'] ?? [], 'admin');
+            if ($agregados) {
+                flash('success', 'Audios reales agregados: ' . implode(', ', $agregados) . '.');
                 [$ok, $msg] = aia_sincronizar_github($pdo);
                 flash($ok ? 'success' : 'warning', $msg);
             }
-            foreach ($rech as $r) { flash('warning', $r); }
-            if (!$el && !$rech) { flash('warning', 'No seleccionaste ningún audio.'); }
+            foreach ($errores as $e_) { flash('danger', $e_); }
+            $destino = 'admin_banco_audios.php#reales';
+        } elseif (in_array($accion, ['retirar', 'reactivar', 'eliminar'], true)) {
+            $categoria = ($_POST['categoria'] ?? '') === 'real' ? 'real' : 'ia';   // cada sección solo toca sus audios
+            if ($categoria === 'real') { $destino = 'admin_banco_audios.php#reales'; }
+            if ($accion === 'eliminar') {
+                [$el, $rech] = aia_eliminar($pdo, (array) ($_POST['items'] ?? []), $categoria);
+                if ($el) {
+                    flash('success', 'Eliminados: ' . implode(', ', $el) . '. Sus números quedaron libres.');
+                    [$ok, $msg] = aia_sincronizar_github($pdo);
+                    flash($ok ? 'success' : 'warning', $msg);
+                }
+                foreach ($rech as $r) { flash('warning', $r); }
+                if (!$el && !$rech) { flash('warning', 'No seleccionaste ningún audio.'); }
+            } else {
+                $n = aia_retirar($pdo, (array) ($_POST['items'] ?? []), $accion === 'retirar', $categoria);
+                flash($n ? 'success' : 'warning', $n ? ($accion === 'retirar' ? "$n audio(s) retirado(s) del banco (se conserva su historial)." : "$n audio(s) reactivado(s).") : 'No se modificó ningún audio.');
+            }
         } elseif ($accion === 'sincronizar') {
             [$ok, $msg] = aia_sincronizar_github($pdo);
             flash($ok ? 'success' : 'warning', $msg);
@@ -129,6 +148,11 @@ try {
     $st = $pdo->prepare($consulta); $st->execute(['ia']); $ia = $st->fetchAll();
     $st->execute(['real']); $reales = $st->fetchAll();
     $registro = $pdo->query("SELECT codigo, estado, github_estado, github_error FROM audio_ia_registro WHERE github_estado <> 'ok' ORDER BY numero")->fetchAll();
+    if (aia_hay_borrados($pdo)) {
+        foreach ($pdo->query("SELECT archivo FROM audio_borrados WHERE github_estado <> 'ok' ORDER BY archivo")->fetchAll(PDO::FETCH_COLUMN) as $a) {
+            $registro[] = ['codigo' => $a, 'estado' => 'eliminado', 'github_estado' => 'pendiente', 'github_error' => null];
+        }
+    }
     if (aia_github_ok()) {
         try {
             $enGit = aia_gh_listar();
@@ -145,7 +169,7 @@ try {
 }
 $limite = aia_limite_mensual();
 $proximo = null;
-if (!$error_bd) { try { [$ext] = aia_numeros_externos(); $proximo = aia_codigo(aia_siguientes_numeros($pdo, 1, $ext)[0]); } catch (Throwable $ex) { $proximo = null; } }
+if (!$error_bd) { try { [$ext] = aia_numeros_externos($pdo); $proximo = aia_codigo(aia_siguientes_numeros($pdo, 1, $ext)[0]); } catch (Throwable $ex) { $proximo = null; } }
 
 cabecera('Audios generados con IA'); ?>
 <h1 class="h3">Audios generados con IA</h1>
@@ -155,7 +179,7 @@ cabecera('Audios generados con IA'); ?>
 <?php if ($error_bd): ?><div class="alert alert-warning" role="alert"><?= e($error_bd) ?></div><?php pie(); exit; endif; ?>
 
 <div class="alert alert-secondary" role="note">
-  Aquí solo se gestionan audios <strong>generados con IA</strong> (números reservados a la IA). Los audios reales se listan al final, solo para consulta.
+  Arriba se crean y administran los audios <strong>generados con IA</strong> (001 a 050) y al final los <strong>reales</strong> (051 a 100); cada grupo tiene su numeración.
   Cada audio aprobado se guarda en <strong>Neon</strong> y se sube a <strong>GitHub</strong>
   (<code><?= e(AIA_RUTA_REPO) ?>/NNN.mp3</code>); el siguiente número libre<?= $proximo ? ' es <strong>' . e($proximo) . '</strong>' : '' ?> y se asigna solo al aprobar.
   Esto no cambia cómo se arman las evaluaciones: un audio aprobado entra al banco como cualquier otro.
@@ -199,7 +223,7 @@ cabecera('Audios generados con IA'); ?>
 <?php if (!$ia): ?><p class="text-muted">Todavía no hay audios IA en el banco.</p>
 <?php else: ?>
 <form method="post" id="form-ia">
-  <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
+  <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="categoria" value="ia">
   <div class="table-responsive"><table class="table table-sm table-striped align-middle">
     <caption>Audios con etiqueta IA</caption>
     <thead><tr><th scope="col"><span class="visually-hidden">Seleccionar</span></th><th scope="col">Código</th><th scope="col">Archivo</th><th scope="col">Audio</th><th scope="col">Origen / voz</th><th scope="col">Neon</th><th scope="col">GitHub</th><th scope="col">Respuestas</th><th scope="col">Estado</th><th scope="col">Editar</th></tr></thead><tbody>
@@ -224,13 +248,38 @@ cabecera('Audios generados con IA'); ?>
 </form>
 <?php endif; ?>
 
-<h2 class="h5 mt-4">Audios reales (solo consulta)</h2>
-<div class="table-responsive"><table class="table table-sm align-middle">
-  <caption>Los audios reales no se agregan, retiran ni eliminan desde este módulo</caption>
-  <thead><tr><th scope="col">Código</th><th scope="col">Archivo</th><th scope="col">Audio</th><th scope="col">Respuestas</th><th scope="col">Estado</th></tr></thead><tbody>
-  <?php foreach ($reales as $a): ?>
-    <tr><th scope="row"><?= e($a['codigo']) ?></th><td><?= e($a['archivo']) ?></td>
-      <td><audio controls preload="none" src="<?= e(ruta_item($a['archivo'])) ?>" style="max-width:220px"></audio></td>
-      <td><?= (int) $a['respuestas'] ?></td><td><?= $a['activo'] ? 'Activo' : 'Inactivo' ?></td></tr>
-  <?php endforeach; ?></tbody></table></div>
+<h2 class="h5 mt-5" id="reales">Audios reales en el banco</h2>
+<form method="post" enctype="multipart/form-data" class="border rounded p-3 mb-3">
+  <input type="hidden" name="accion" value="subir_reales"><input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
+  <label class="form-label fw-semibold" for="audios">Agregar audios reales</label>
+  <input class="form-control mb-2" type="file" id="audios" name="audios[]" multiple required accept=".mp3,.wav,.ogg,.opus,.m4a,.aac,audio/*">
+  <div class="form-text mb-2">Hasta <?= SUB_MAX_ARCHIVOS ?> archivos de 15 MB. Se convierten a MP3, se les quitan los metadatos y reciben el primer número libre; el nombre original no importa.
+    Sube solo grabaciones de personas que hayan dado su consentimiento<?= aia_github_ok() ? ', porque también se copian al repositorio de GitHub' : '' ?>.</div>
+  <button class="btn btn-primary" type="submit">Subir audios</button>
+</form>
+<?php if (!$reales): ?><p class="text-muted">Todavía no hay audios reales en el banco.</p>
+<?php else: ?>
+<form method="post" id="form-reales">
+  <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="categoria" value="real">
+  <div class="table-responsive"><table class="table table-sm table-striped align-middle">
+    <caption>Audios con etiqueta real</caption>
+    <thead><tr><th scope="col"><span class="visually-hidden">Seleccionar</span></th><th scope="col">Código</th><th scope="col">Archivo</th><th scope="col">Audio</th><th scope="col">Neon</th><th scope="col">GitHub</th><th scope="col">Respuestas</th><th scope="col">Estado</th></tr></thead><tbody>
+    <?php foreach ($reales as $a): ?>
+      <tr><td><input class="form-check-input" type="checkbox" name="items[]" value="<?= (int) $a['id'] ?>" aria-label="Seleccionar <?= e($a['codigo']) ?>"></td>
+        <th scope="row"><?= e($a['codigo']) ?></th><td><?= e($a['archivo']) ?></td>
+        <td><audio controls preload="none" src="<?= e(ruta_item($a['archivo'])) ?>" style="max-width:220px"></audio></td>
+        <td><?= $a['en_neon'] ? 'Sí' : 'Solo en carpeta' ?></td>
+        <td><?= $a['github_estado'] === null ? 'En el repositorio' : ($a['github_estado'] === 'ok' ? 'Sincronizado' : ($a['github_estado'] === 'error' ? 'Error' : 'Pendiente')) ?></td>
+        <td><?= (int) $a['respuestas'] ?></td>
+        <td><?= $a['retirado'] ? 'Retirado' : ($a['activo'] ? 'Activo' : 'Inactivo') ?></td></tr>
+    <?php endforeach; ?></tbody></table></div>
+  <p class="d-flex flex-wrap gap-2">
+    <button class="btn btn-outline-dark" type="submit" name="accion" value="retirar">Retirar del banco</button>
+    <button class="btn btn-outline-dark" type="submit" name="accion" value="reactivar">Reactivar</button>
+    <button class="btn btn-outline-danger" type="submit" name="accion" value="eliminar" onclick="return confirm('¿Eliminar los audios reales seleccionados de Neon y de GitHub? No se puede deshacer.');">Eliminar</button>
+    <button class="btn btn-outline-primary" type="submit" name="accion" value="sincronizar">Sincronizar con GitHub</button>
+  </p>
+  <p class="small text-muted">Un audio que ya se usó en evaluaciones no se elimina: retíralo para sacarlo del banco.</p>
+</form>
+<?php endif; ?>
 <?php pie();

@@ -179,46 +179,61 @@ function aia_generar(PDO $pdo, array $textos, string $idioma, string $voz, strin
 
 function aia_prefijo(): string { return banco_config()['tipos']['audio']['prefijo']; }
 
-/** Rangos de números reservados a audios generados con IA (de banco_config.php), de menor a mayor. */
-function aia_rangos_ia(): array {
-    $r = array_values(array_filter(banco_config()['rangos'], fn($x) => $x['etiqueta'] === 'ia'));
+/** Rangos de números de una etiqueta ('ia' o 'real'), de menor a mayor (de banco_config.php). */
+function aia_rangos(string $etiqueta): array {
+    $r = array_values(array_filter(banco_config()['rangos'], fn($x) => $x['etiqueta'] === $etiqueta));
     usort($r, fn($a, $b) => $a['desde'] <=> $b['desde']);
     return $r;
 }
 
-/** Números ya usados fuera de Neon: carpeta del servidor y carpeta del repositorio en GitHub (si está configurado). */
-function aia_numeros_externos(): array {
+/** Números ocupados fuera de la tabla items: carpeta del servidor y GitHub (si está configurado).
+ *  Los archivos eliminados desde el panel no cuentan, aunque todavía no se hayan borrado de ahí. */
+function aia_numeros_externos(PDO $pdo): array {
     $u = []; $aviso = null;
-    $dir = __DIR__ . '/../items/' . banco_config()['tipos']['audio']['carpeta'];
-    foreach (is_dir($dir) ? scandir($dir) : [] as $n) { if (preg_match('/^(\d{1,4})\./', $n, $m)) { $u[(int) $m[1]] = true; } }
+    $carpeta = banco_config()['tipos']['audio']['carpeta'];
+    $dir = __DIR__ . '/../items/' . $carpeta;
+    $borrados = banco_borrados($pdo);
+    foreach (is_dir($dir) ? scandir($dir) : [] as $n) {
+        if (!preg_match('/^(\d{1,4})\./', $n, $m)) continue;
+        $b = $borrados[$carpeta . '/' . $n] ?? null;
+        if ($b && isset($b[aia_sha_git((string) file_get_contents($dir . '/' . $n))])) continue;
+        $u[(int) $m[1]] = true;
+    }
     if (aia_github_ok()) {
-        try { foreach (array_keys(aia_gh_listar()) as $n) { if (preg_match('/^(\d{1,4})\./', $n, $m)) { $u[(int) $m[1]] = true; } } }
-        catch (Throwable $ex) { $aviso = 'No se pudo consultar GitHub para comprobar números usados: ' . $ex->getMessage(); }
+        try {
+            foreach (aia_gh_listar() as $n => $sha) {
+                if (preg_match('/^(\d{1,4})\./', $n, $m) && !isset($borrados[$carpeta . '/' . $n][$sha])) { $u[(int) $m[1]] = true; }
+            }
+        } catch (Throwable $ex) { $aviso = 'No se pudo consultar GitHub para comprobar números usados: ' . $ex->getMessage(); }
     }
     return [$u, $aviso];
 }
 
-/** Siguientes $cuantos números libres para audios IA: sigue al último usado y salta los rangos de audios reales. */
-function aia_siguientes_numeros(PDO $pdo, int $cuantos, array $externos): array {
+/** Primeros $cuantos números libres de la etiqueta: rellena los espacios que dejaron los eliminados. */
+function aia_siguientes_numeros(PDO $pdo, int $cuantos, array $externos, string $etiqueta = 'ia'): array {
     $usados = $externos;
     foreach ($pdo->query("SELECT codigo FROM items WHERE tipo = 'audio'")->fetchAll(PDO::FETCH_COLUMN) as $c) {
         if (preg_match('/-(\d+)$/', $c, $m)) { $usados[(int) $m[1]] = true; }
     }
-    foreach ($pdo->query('SELECT numero FROM audio_ia_registro')->fetchAll(PDO::FETCH_COLUMN) as $n) { $usados[(int) $n] = true; }
-    $rangos = aia_rangos_ia();
-    $ultimo = 0;
-    foreach (array_keys($usados) as $n) { foreach ($rangos as $r) { if ($n >= $r['desde'] && $n <= $r['hasta']) { $ultimo = max($ultimo, $n); } } }
-    $res = []; $n = $ultimo;
-    while (count($res) < $cuantos) {
-        $n++; $ok = false;
-        foreach ($rangos as $r) {
-            if ($n < $r['desde']) { $n = $r['desde']; }
-            if ($n <= $r['hasta']) { $ok = true; break; }
+    foreach ($pdo->query("SELECT numero FROM audio_ia_registro WHERE estado <> 'eliminado'")->fetchAll(PDO::FETCH_COLUMN) as $n) { $usados[(int) $n] = true; }
+    $res = [];
+    foreach (aia_rangos($etiqueta) as $r) {
+        for ($n = $r['desde']; $n <= $r['hasta'] && count($res) < $cuantos; $n++) {
+            if (!isset($usados[$n])) { $res[] = $n; }
         }
-        if (!$ok) throw new RuntimeException('Se agotaron los rangos de audios IA. Agrega otro rango en public/inc/banco_config.php.');
-        if (!isset($usados[$n])) { $res[] = $n; }
     }
+    if (count($res) < $cuantos) throw new RuntimeException('Se agotaron los números para audios ' . ($etiqueta === 'ia' ? 'IA' : 'reales') . '. Agrega otro rango en public/inc/banco_config.php.');
     return $res;
+}
+
+/** Anota un audio nuevo en el registro (la cola de sincronización con GitHub). Reemplaza lo que hubiera con ese número. */
+function aia_anotar_registro(PDO $pdo, array $d): void {
+    $d += ['item_id' => null, 'motor' => null, 'idioma' => null, 'voz' => null, 'genero' => null, 'velocidad' => null, 'tono' => null, 'texto' => null, 'caracteres' => null, 'creado_por' => null];
+    $campos = ['numero', 'codigo', 'archivo', 'item_id', 'motor', 'idioma', 'voz', 'genero', 'velocidad', 'tono', 'texto', 'caracteres', 'creado_por'];
+    $pdo->prepare('INSERT INTO audio_ia_registro (' . implode(', ', $campos) . ", estado) VALUES (" . str_repeat('?, ', count($campos)) . "'activo')
+                   ON CONFLICT (numero) DO UPDATE SET " . implode(', ', array_map(fn($c) => "$c = EXCLUDED.$c", array_slice($campos, 1))) . ",
+                   estado = 'activo', github_estado = 'pendiente', github_error = NULL, github_commit = NULL, actualizado_en = now()")
+        ->execute(array_map(fn($c) => $d[$c], $campos));
 }
 
 function aia_codigo(int $n): string { return aia_prefijo() . '-' . sprintf('%03d', $n); }
@@ -230,7 +245,7 @@ function aia_archivo(int $n): string { return banco_config()['tipos']['audio']['
 function aia_aprobar(PDO $pdo, array $ids, string $por): array {
     $ids = array_values(array_unique(array_filter(array_map('intval', $ids), fn($x) => $x > 0)));
     if (!$ids) throw new RuntimeException('No se seleccionó ningún borrador.');
-    [$externos, $aviso] = aia_numeros_externos();   // antes de abrir la transacción: no mantiene la base bloqueada mientras espera a GitHub
+    [$externos, $aviso] = aia_numeros_externos($pdo);   // antes de abrir la transacción: no mantiene la base bloqueada mientras espera a GitHub
     $codigos = [];
     $pdo->beginTransaction();
     try {
@@ -280,9 +295,9 @@ function aia_aprobar(PDO $pdo, array $ids, string $por): array {
                 $pdo->prepare('INSERT INTO audio_originales (item_id, mime, datos, edicion) SELECT ?, mime, datos, edicion FROM audio_borradores WHERE id = ? AND editado IS NOT NULL')
                     ->execute([$item_id, $b['id']]);
             }
-            $pdo->prepare('INSERT INTO audio_ia_registro (numero, codigo, archivo, item_id, estado, motor, idioma, voz, genero, velocidad, tono, texto, caracteres, creado_por)
-                           VALUES (?, ?, ?, ?, \'activo\', ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-                ->execute([$n, $codigo, $archivo, $item_id, $motor, $b['idioma'], $b['voz'], $b['genero'], $b['velocidad'], $b['tono'], $b['texto'], $b['caracteres'], $por]);
+            aia_anotar_registro($pdo, ['numero' => $n, 'codigo' => $codigo, 'archivo' => $archivo, 'item_id' => $item_id, 'motor' => $motor,
+                'idioma' => $b['idioma'], 'voz' => $b['voz'], 'genero' => $b['genero'], 'velocidad' => $b['velocidad'], 'tono' => $b['tono'],
+                'texto' => $b['texto'], 'caracteres' => $b['caracteres'], 'creado_por' => $por]);
             $pdo->prepare('DELETE FROM audio_borradores WHERE id = ?')->execute([$b['id']]);
             $codigos[] = $codigo;
         }
@@ -292,19 +307,19 @@ function aia_aprobar(PDO $pdo, array $ids, string $por): array {
 }
 
 /** Retira del banco (o reactiva) audios IA sin borrar nada. Un audio retirado no vuelve a activarse con la sincronización. */
-function aia_retirar(PDO $pdo, array $item_ids, bool $retirar): int {
+function aia_retirar(PDO $pdo, array $item_ids, bool $retirar, string $etiqueta = 'ia'): int {
     $ids = array_values(array_unique(array_filter(array_map('intval', $item_ids), fn($x) => $x > 0)));
     if (!$ids) return 0;
     $n = 0;
     foreach ($ids as $id) {
         if ($retirar) {
-            $st = $pdo->prepare("UPDATE items SET retirado = TRUE, activo = FALSE WHERE id = ? AND tipo = 'audio' AND etiqueta = 'ia'");
-            $st->execute([$id]); $n += $st->rowCount();
+            $st = $pdo->prepare("UPDATE items SET retirado = TRUE, activo = FALSE WHERE id = ? AND tipo = 'audio' AND etiqueta = ?");
+            $st->execute([$id, $etiqueta]); $n += $st->rowCount();
         } else {
             $st = $pdo->prepare("UPDATE items SET retirado = FALSE, activo = TRUE
-                                 WHERE id = ? AND tipo = 'audio' AND etiqueta = 'ia'
+                                 WHERE id = ? AND tipo = 'audio' AND etiqueta = ?
                                    AND (EXISTS (SELECT 1 FROM item_audio_datos d WHERE d.item_id = items.id) OR ?)");
-            $st->execute([$id, aia_archivo_local($pdo, $id) ? 't' : 'f']); $n += $st->rowCount();
+            $st->execute([$id, $etiqueta, aia_archivo_local($pdo, $id) ? 't' : 'f']); $n += $st->rowCount();
         }
     }
     return $n;
@@ -315,28 +330,43 @@ function aia_archivo_local(PDO $pdo, int $item_id): bool {
     return $a && is_file(__DIR__ . '/../items/' . $a);
 }
 
-/** Elimina audios IA de Neon y (al sincronizar) de GitHub. Solo si nunca se usaron en una evaluación. Devuelve [eliminados, rechazados]. */
-function aia_eliminar(PDO $pdo, array $item_ids): array {
+/** ¿Ya se ejecutó sql/migracion_audios_reales.sql? */
+function aia_hay_borrados(PDO $pdo): bool {
+    static $ok = null;
+    return $ok ??= (bool) $pdo->query("SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'audio_borrados'")->fetchColumn();
+}
+
+/** Elimina audios de una etiqueta de Neon y (al sincronizar) de GitHub. Solo si nunca se usaron en una evaluación.
+ *  El número queda libre. Devuelve [eliminados, rechazados]. */
+function aia_eliminar(PDO $pdo, array $item_ids, string $etiqueta = 'ia'): array {
     $ids = array_values(array_unique(array_filter(array_map('intval', $item_ids), fn($x) => $x > 0)));
     $eliminados = []; $rechazados = [];
     if (!$ids) return [$eliminados, $rechazados];
+    if (!aia_hay_borrados($pdo)) throw new RuntimeException('Antes de eliminar, ejecuta sql/migracion_audios_reales.sql en la base de datos.');
     $pdo->beginTransaction();
     try {
         $pdo->query('SELECT pg_advisory_xact_lock(' . AIA_BLOQUEO . ')');
         foreach ($ids as $id) {
-            $st = $pdo->prepare("SELECT id, codigo, archivo, herramienta, tipo, etiqueta,
+            $st = $pdo->prepare("SELECT id, codigo, archivo, tipo, etiqueta,
                                         (SELECT COUNT(*) FROM respuestas r WHERE r.item_id = items.id) AS resp,
                                         (SELECT COUNT(*) FROM evaluacion_items e WHERE e.item_id = items.id) AS planes
                                  FROM items WHERE id = ?");
             $st->execute([$id]);
             $it = $st->fetch();
-            if (!$it || $it['tipo'] !== 'audio' || $it['etiqueta'] !== 'ia') { $rechazados[] = ($it['codigo'] ?? "#$id") . ': solo se pueden eliminar audios generados con IA.'; continue; }
-            if ((int) $it['resp'] > 0 || (int) $it['planes'] > 0) { $rechazados[] = $it['codigo'] . ': ya se usó en evaluaciones; elimínalo solo retirándolo para conservar el historial.'; continue; }
+            if (!$it || $it['tipo'] !== 'audio' || $it['etiqueta'] !== $etiqueta) { $rechazados[] = ($it['codigo'] ?? "#$id") . ': no pertenece a esta sección.'; continue; }
+            if ((int) $it['resp'] > 0 || (int) $it['planes'] > 0) { $rechazados[] = $it['codigo'] . ': ya se usó en evaluaciones; solo se puede retirar, para conservar el historial.'; continue; }
+            // Se anota la huella de cada copia del archivo (carpeta y Neon).
+            $copias = [];
+            $f = __DIR__ . '/../items/' . $it['archivo'];
+            if (is_file($f)) $copias[] = (string) file_get_contents($f);
+            $d = $pdo->prepare('SELECT datos FROM item_audio_datos WHERE item_id = ?'); $d->execute([$id]);
+            if (($x = $d->fetchColumn()) !== false) $copias[] = aia_leer_lob($x);
+            foreach ($copias as $datos) {
+                $pdo->prepare("INSERT INTO audio_borrados (archivo, sha_git) VALUES (?, ?) ON CONFLICT (archivo, sha_git) DO UPDATE SET github_estado = 'pendiente'")
+                    ->execute([$it['archivo'], aia_sha_git($datos)]);
+            }
             preg_match('/-(\d+)$/', $it['codigo'], $m);
-            $pdo->prepare("INSERT INTO audio_ia_registro (numero, codigo, archivo, estado, motor, github_estado, creado_por)
-                           VALUES (?, ?, ?, 'eliminado', ?, 'pendiente', 'admin')
-                           ON CONFLICT (numero) DO UPDATE SET estado = 'eliminado', github_estado = 'pendiente', github_error = NULL, actualizado_en = now()")
-                ->execute([(int) $m[1], $it['codigo'], $it['archivo'], $it['herramienta'] ?: 'Google Cloud Text-to-Speech']);
+            $pdo->prepare('DELETE FROM audio_ia_registro WHERE numero = ?')->execute([(int) $m[1]]);
             $pdo->prepare('DELETE FROM items WHERE id = ?')->execute([$id]);   // también borra su copia en item_audio_datos
             $eliminados[] = $it['codigo'];
         }
@@ -395,10 +425,15 @@ function aia_gh_commit(array $cambios, string $mensaje): string {
 function aia_sincronizar_github(PDO $pdo): array {
     if (!aia_github_ok()) return [false, 'GitHub no está configurado (faltan GITHUB_TOKEN y GITHUB_REPO). Los audios funcionan desde Neon.'];
     $pend = $pdo->query("SELECT numero, codigo, archivo, estado, item_id FROM audio_ia_registro WHERE github_estado <> 'ok' ORDER BY numero")->fetchAll();
-    if (!$pend) return [true, 'GitHub ya estaba al día.'];
+    $borr = aia_hay_borrados($pdo) ? $pdo->query("SELECT id, archivo, sha_git FROM audio_borrados WHERE github_estado <> 'ok'")->fetchAll() : [];
+    if (!$pend && !$borr) return [true, 'GitHub ya estaba al día.'];
     try {
         $listado = aia_gh_listar();
         $cambios = []; $ya_ok = []; $subidos = 0; $borrados = 0; $sin_datos = [];
+        foreach ($borr as $x) {   // solo se borra si en GitHub sigue exactamente el archivo eliminado
+            $nombre = basename($x['archivo']);
+            if (($listado[$nombre] ?? null) === trim($x['sha_git'])) { $cambios[AIA_RUTA_REPO . '/' . $nombre] = null; $borrados++; }
+        }
         foreach ($pend as $p) {
             $nombre = basename($p['archivo']); $ruta = AIA_RUTA_REPO . '/' . $nombre;
             if ($p['estado'] === 'eliminado') {
@@ -409,12 +444,14 @@ function aia_sincronizar_github(PDO $pdo): array {
             $datos = $st->fetchColumn();
             $datos = $datos === false ? null : aia_leer_lob($datos);
             if ($datos === null || $datos === '') { $sin_datos[] = $p['codigo']; continue; }
+            if (array_key_exists($ruta, $cambios) && $cambios[$ruta] === null) { $borrados--; unset($cambios[$ruta]); }   // el archivo nuevo reemplaza al borrado
             if (($listado[$nombre] ?? null) !== aia_sha_git($datos)) { $cambios[$ruta] = $datos; $subidos++; }
             $ya_ok[] = $p['numero'];
         }
-        $commit = $cambios ? aia_gh_commit($cambios, 'Audios IA: ' . $subidos . ' agregado(s), ' . $borrados . ' eliminado(s) desde el panel de administrador') : null;
+        $commit = $cambios ? aia_gh_commit($cambios, 'Audios: ' . $subidos . ' agregado(s), ' . $borrados . ' eliminado(s) desde el panel de administrador') : null;
         $up = $pdo->prepare("UPDATE audio_ia_registro SET github_estado = 'ok', github_error = NULL, github_commit = COALESCE(?, github_commit), actualizado_en = now() WHERE numero = ANY (?::int[])");
         $up->execute([$commit, '{' . implode(',', $ya_ok) . '}']);
+        if ($borr) { $pdo->prepare("UPDATE audio_borrados SET github_estado = 'ok' WHERE id = ANY (?::int[])")->execute(['{' . implode(',', array_column($borr, 'id')) . '}']); }
         $msg = "GitHub actualizado: $subidos subido(s), $borrados eliminado(s)." . ($commit ? ' Render puede tardar unos minutos en redesplegar el sitio.' : '');
         if ($sin_datos) { $msg .= ' Sin copia en Neon (no se pudo subir): ' . implode(', ', $sin_datos) . '.'; }
         return [!$sin_datos, $msg];

@@ -17,5 +17,8 @@ RUN sed -i 's/Options Indexes FollowSymLinks/Options FollowSymLinks/' /etc/apach
 RUN printf '<Directory /var/www/html/items>\n    Require all denied\n</Directory>\n' > /etc/apache2/conf-available/items-privados.conf \
     && a2enconf items-privados
 
+# Carga de audios reales desde el panel
+RUN printf 'upload_max_filesize=16M\npost_max_size=160M\nmax_file_uploads=10\n' > /usr/local/etc/php/conf.d/subidas.ini
+
 COPY public/ /var/www/html/
 EXPOSE 10000

@@ -147,13 +147,13 @@ function an_imagen(string $ruta): array {
 
 /** Bytes del archivo que ve el participante (carpeta del servidor o, para audios nuevos, la copia de Neon). */
 function an_bytes(PDO $pdo, array $item): string {
-    $f = __DIR__ . '/../items/' . $item['archivo'];
-    if (is_file($f)) return (string) file_get_contents($f);
-    if ($item['tipo'] === 'audio') {
+    if ($item['tipo'] === 'audio') {   // igual que media.php: la copia de Neon manda
         $st = $pdo->prepare('SELECT datos FROM item_audio_datos WHERE item_id = ?'); $st->execute([$item['id']]);
         $d = $st->fetchColumn();
         if ($d !== false) return is_resource($d) ? (string) stream_get_contents($d) : (string) $d;
     }
+    $f = __DIR__ . '/../items/' . $item['archivo'];
+    if (is_file($f)) return (string) file_get_contents($f);
     throw new RuntimeException('No se encontró el archivo.');
 }
 

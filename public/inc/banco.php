@@ -47,8 +47,28 @@ function archivos_del_banco(): array {
     return [$encontrados, $avisos];
 }
 
+/** Archivos de audio eliminados desde el panel (tabla audio_borrados): ['audios/054.mp3' => [huella git => true]]. */
+function banco_borrados(PDO $pdo): array {
+    if (!$pdo->query("SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'audio_borrados'")->fetchColumn()) return [];
+    $r = [];
+    foreach ($pdo->query('SELECT archivo, sha_git FROM audio_borrados')->fetchAll() as $f) { $r[$f['archivo']][trim($f['sha_git'])] = true; }
+    return $r;
+}
+
+/** Quita de la lista los archivos que se eliminaron y todavía siguen en la carpeta, para que no vuelvan al banco. */
+function banco_sin_borrados(PDO $pdo, array $archivos): array {
+    $borrados = banco_borrados($pdo);
+    if (!$borrados) return $archivos;
+    return array_filter($archivos, function ($a) use ($borrados) {
+        if (!isset($borrados[$a['archivo']])) return true;
+        $datos = (string) @file_get_contents(__DIR__ . '/../items/' . $a['archivo']);
+        return !isset($borrados[$a['archivo']][sha1('blob ' . strlen($datos) . "\0" . $datos)]);
+    });
+}
+
 function sincronizar_banco(PDO $pdo): array {
     [$archivos, $avisos] = archivos_del_banco();
+    $archivos = banco_sin_borrados($pdo, $archivos);
     $res = ['nuevos' => 0, 'actualizados' => 0, 'desactivados' => 0, 'avisos' => $avisos];
     if (!$archivos) {
         $res['avisos'][] = 'No se encontró ningún archivo en las carpetas del banco; no se modificó nada.';
@@ -98,6 +118,7 @@ function banco_necesita_sincronizar(PDO $pdo, array $archivos): bool {
 function sincronizar_banco_auto(PDO $pdo): void {
     try {
         [$archivos] = archivos_del_banco();
+        $archivos = banco_sin_borrados($pdo, $archivos);
         if ($archivos && banco_necesita_sincronizar($pdo, $archivos)) { sincronizar_banco($pdo); }
     } catch (Throwable $ex) {
         error_log('Sincronización automática del banco: ' . $ex->getMessage());

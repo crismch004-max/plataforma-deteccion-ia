@@ -38,6 +38,17 @@ try {
 }
 if (!$item) { media_error(404); }
 
+// Audios con copia en Neon (subidos o generados desde el panel): esa copia manda, porque en la carpeta
+// puede quedar, hasta el próximo despliegue, un archivo eliminado que tenía el mismo número.
+if ($item['tipo'] === 'audio' && empty($_GET['m'])) {
+    try {
+        $bd = db()->prepare('SELECT mime, datos FROM item_audio_datos WHERE item_id = ?');
+        $bd->execute([$item['id']]);
+        $copia = $bd->fetch();
+    } catch (Throwable $ex) { error_log('media.php (copia en Neon): ' . $ex->getMessage()); $copia = false; }
+    if ($copia) { aia_enviar_bytes(aia_leer_lob($copia['datos']), $copia['mime']); }
+}
+
 $base = realpath(__DIR__ . '/items');
 $ruta = $base ? realpath($base . '/' . $item['archivo']) : false;
 if (!empty($_GET['m'])) {   // miniatura, si existe; si no, el archivo original
@@ -45,15 +56,6 @@ if (!empty($_GET['m'])) {   // miniatura, si existe; si no, el archivo original
     if ($mini !== false) { $ruta = $mini; }
 }
 if ($ruta === false || strpos($ruta, $base . DIRECTORY_SEPARATOR) !== 0 || !is_file($ruta)) {
-    // Audios generados con IA: si el archivo aún no llegó a las carpetas del servidor (GitHub + redespliegue), se sirve la copia de Neon.
-    if ($item['tipo'] === 'audio' && empty($_GET['m'])) {
-        try {
-            $bd = db()->prepare('SELECT mime, datos FROM item_audio_datos WHERE item_id = ?');
-            $bd->execute([$item['id']]);
-            $copia = $bd->fetch();
-        } catch (Throwable $ex) { error_log('media.php (copia en Neon): ' . $ex->getMessage()); $copia = false; }
-        if ($copia) { aia_enviar_bytes(aia_leer_lob($copia['datos']), $copia['mime']); }
-    }
     media_error(404);
 }
 
