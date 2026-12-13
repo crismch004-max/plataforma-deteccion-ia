@@ -250,9 +250,109 @@ function an_semaforo(array $filas, string $tipo): array {
         foreach (['ia', 'real'] as $e_) {
             $texto[$e_] = $clase === 'n' ? an_num(an_percentil($g[$e_], 0.5), $dec) . ($unidad ? " $unidad" : '') : an_reparto($g[$e_]);
         }
-        $res[] = ['nombre' => $nombre, 'ia' => $texto['ia'], 'real' => $texto['real'], 'separa' => $sep, 'visible' => $visible, 'hacer' => $hacer,
+        $res[] = ['clave' => $k, 'nombre' => $nombre, 'ia' => $texto['ia'], 'real' => $texto['real'], 'separa' => $sep, 'visible' => $visible, 'hacer' => $hacer,
                   'nivel' => $sep >= 0.85 ? 'rojo' : ($sep >= 0.75 ? 'amarillo' : 'verde')];
     }
     usort($res, fn($a, $b) => $b['separa'] <=> $a['separa']);
     return $res;
+}
+
+/* ------------------------------------------------------------------ qué arreglar en cada ítem ------------------------------------------------------------------ */
+
+/**
+ * Avisos por ítem. $filas: [['codigo' => , 'etiqueta' => 'ia'|'real', 'archivo' => , 'an' => [...]]].
+ * Devuelve [codigo => ['etiqueta' => , 'lista' => [['rasgo', 'solo', 'nivel' => urgente|revisar|detalle, 'texto', 'arreglo']]]].
+ * 'solo' = el ítem queda fuera de todo lo que tiene el otro grupo, así que ese rasgo basta para saber a qué grupo pertenece.
+ */
+function an_problemas(array $filas, string $tipo): array {
+    $g = ['ia' => [], 'real' => []];
+    foreach ($filas as $f) $g[$f['etiqueta']][] = $f['an'];
+    $todos = array_merge($g['ia'], $g['real']);
+    // Valores del otro grupo (solo si tiene al menos 3, para que la comparación signifique algo).
+    $otro = function (string $etiqueta, string $k) use ($g): array {
+        $v = array_values(array_filter(array_column($g[$etiqueta === 'ia' ? 'real' : 'ia'], $k), fn($x) => $x !== null));
+        return count($v) >= 3 ? $v : [];
+    };
+    $med = fn(array $v): float => $v ? an_percentil($v, 0.5) : 0.0;
+    $vol = array_values(array_filter(array_column($todos, 'volumen'), fn($x) => $x !== null));
+    $vol_med = $med($vol);
+    $grupo = ['ia' => 'los de IA', 'real' => 'los reales'];
+    $grupo_f = ['ia' => 'las de IA', 'real' => 'las reales'];
+
+    $res = [];
+    foreach ($filas as $f) {
+        $a = $f['an']; $e_ = $f['etiqueta']; $o = $e_ === 'ia' ? 'real' : 'ia'; $l = [];
+        $avisa = function (string $rasgo, bool $solo, string $nivel, string $texto, string $arreglo) use (&$l): void {
+            $l[] = compact('rasgo', 'solo', 'nivel', 'texto', 'arreglo');
+        };
+        if (!empty($a['error'])) {
+            $avisa('error', false, 'urgente', 'El archivo no se pudo leer: ' . $a['error'], 'Reemplazarlo por otro archivo.');
+        } elseif ($tipo === 'audio') {
+            $v = $otro($e_, 'duracion');
+            if ($v && $a['duracion'] > max($v) * 1.15 && $a['duracion'] > max($v) + 2) {
+                $avisa('duracion', true, 'urgente', 'Dura ' . an_num($a['duracion'], 0) . ' s, más que cualquiera de ' . $grupo[$o] . ' (máximo ' . an_num(max($v), 0) . ' s).',
+                       'Recortarlo a unos ' . an_num($med($v), 0) . ' s y volver a subirlo.');
+            } elseif ($v && $a['duracion'] < min($v) * 0.75) {
+                $avisa('duracion', true, 'urgente', 'Dura ' . an_num($a['duracion'], 0) . ' s, menos que cualquiera de ' . $grupo[$o] . '.', 'Usar un fragmento más largo.');
+            }
+            if ($a['volumen'] !== null && count($vol) >= 3 && abs($a['volumen'] - $vol_med) >= 6) {
+                $bajo = $a['volumen'] < $vol_med;
+                $avisa('volumen', false, abs($a['volumen'] - $vol_med) >= 10 ? 'urgente' : 'revisar',
+                       'Se oye ' . (abs($a['volumen'] - $vol_med) >= 10 ? 'mucho ' : '') . ($bajo ? 'más bajo' : 'más fuerte') . ' que los demás.', 'Igualar el volumen y volver a subirlo.');
+            }
+            $v = $otro($e_, 'hasta_khz');
+            if ($v && $a['hasta_khz'] !== null && $a['hasta_khz'] < min($v) * 0.8) {
+                $avisa('hasta_khz', true, 'revisar', 'Suena apagado (casi sin sonidos agudos), y ninguno de ' . $grupo[$o] . ' suena así.', 'Usar una grabación más clara.');
+            }
+            $v = $otro($e_, 'fondo');
+            if ($v && $a['fondo'] > max($v) * 1.2) {
+                $avisa('fondo', true, 'revisar', 'El silencio de fondo es total, más limpio que en cualquiera de ' . $grupo[$o] . '.', 'Usar una grabación con algo de ruido ambiente natural.');
+            }
+            $v = $otro($e_, 'codec');
+            if ($v && !in_array($a['codec'], $v, true)) {
+                $avisa('codec', true, 'detalle', 'Está en formato ' . $a['codec'] . ', que no usa ninguno de ' . $grupo[$o] . '.', 'Convertir todos al mismo formato (MP3).');
+            }
+        } else {
+            $formas = $otro($e_, 'forma');
+            if ($formas && !in_array($a['forma'], $formas, true)) {
+                $avisa('forma', true, 'urgente', 'Es ' . mb_strtolower_seguro($a['forma']) . ', y ninguna de ' . $grupo_f[$o] . ' lo es.', 'Subirla de nuevo con el recorte cuadrado.');
+            }
+            $v = $otro($e_, 'brillo');
+            if ($v && $a['brillo'] < min($v) * 0.6) {
+                $avisa('brillo', true, 'revisar', 'Es mucho más oscura que cualquiera de ' . $grupo_f[$o] . '.', 'Elegir una foto con mejor luz.');
+            }
+            $v = $otro($e_, 'nitidez');
+            if ($v && $a['nitidez'] < min($v) * 0.5) {
+                $avisa('nitidez', true, 'revisar', 'Está mucho más borrosa que cualquiera de ' . $grupo_f[$o] . '.', 'Elegir una foto más nítida.');
+            }
+            if ($e_ === 'real' && ($a['origen'] ?? '') === 'Declara IA') {
+                $avisa('origen', false, 'revisar', 'Está como real, pero el archivo declara que se generó con IA.', 'Comprobar de dónde salió y guardar la foto original como evidencia.');
+            }
+            if ($a['peso_kb'] > 1500 || $a['lado'] > 2000) {
+                $avisa('peso_kb', false, 'detalle', 'Es muy grande (' . $a['ancho'] . ' × ' . $a['alto'] . ', ' . an_num($a['peso_kb'], 0) . ' KB) y puede cargar lento en el celular.', 'Comprimirla y reducirla a 1024 px.');
+            }
+        }
+        if ($l) $res[$f['codigo']] = ['etiqueta' => $e_, 'lista' => $l];
+    }
+    $orden = fn(array $x): int => min(array_map(fn($p) => ['urgente' => 0, 'revisar' => 1, 'detalle' => 2][$p['nivel']], $x['lista']));
+    uksort($res, fn($i, $j) => [$orden($res[$i]), $i] <=> [$orden($res[$j]), $j]);
+    return $res;
+}
+
+/** El promedio por grupo puede ocultar que unos pocos ítems se delatan solos: en ese caso se sube el nivel del rasgo. */
+function an_marcar_solo(array $semaforo, array $problemas): array {
+    foreach ($semaforo as &$s) {
+        $s['solo'] = [];
+        foreach ($problemas as $codigo => $p) {
+            foreach ($p['lista'] as $x) if ($x['solo'] && $x['rasgo'] === $s['clave']) $s['solo'][] = $codigo;
+        }
+        sort($s['solo']);
+        if (!$s['solo'] || !$s['visible']) continue;
+        if (count($s['solo']) >= 3) $s['nivel'] = 'rojo';
+        elseif ($s['nivel'] === 'verde') $s['nivel'] = 'amarillo';
+    }
+    unset($s);
+    $peso = ['rojo' => 0, 'amarillo' => 1, 'verde' => 2];
+    usort($semaforo, fn($a, $b) => [$peso[$a['nivel']], $b['separa']] <=> [$peso[$b['nivel']], $a['separa']]);
+    return $semaforo;
 }

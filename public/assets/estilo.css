@@ -295,3 +295,8 @@ body:has(dialog[open]) { overflow: hidden; }
 .accion p { font-size: .95rem; margin-bottom: .6rem; }
 .accion .accion-dato { align-self: flex-start; background: var(--suave); color: var(--azul-oscuro); font-weight: 600; font-size: .85rem; border-radius: 2rem; padding: .2rem .75rem; }
 .accion-botones { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: auto; padding-top: .25rem; }
+
+/* Bloques plegables del análisis técnico */
+.plegable { border: 1px solid var(--borde); border-radius: 1rem; background: #fff; padding: .75rem 1rem; margin-bottom: .75rem; }
+.plegable > summary { font-weight: 700; color: var(--marino); cursor: pointer; }
+.plegable > summary:focus-visible { outline: 3px solid var(--azul); outline-offset: 3px; }
