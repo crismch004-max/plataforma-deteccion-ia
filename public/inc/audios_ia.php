@@ -390,8 +390,8 @@ function aia_gh(string $metodo, string $ruta, ?array $cuerpo = null, bool $permi
 function aia_rama(): string { return aia_env('GITHUB_BRANCH', 'main'); }
 
 /** Archivos de la carpeta de audios en GitHub: [nombre => sha]. */
-function aia_gh_listar(): array {
-    $j = aia_gh('GET', '/contents/' . AIA_RUTA_REPO . '?ref=' . rawurlencode(aia_rama()), null, true);
+function aia_gh_listar(string $carpeta = AIA_RUTA_REPO): array {
+    $j = aia_gh('GET', '/contents/' . $carpeta . '?ref=' . rawurlencode(aia_rama()), null, true);
     $r = [];
     foreach ($j ?? [] as $f) { if (($f['type'] ?? '') === 'file') { $r[$f['name']] = $f['sha']; } }
     return $r;
@@ -425,7 +425,7 @@ function aia_gh_commit(array $cambios, string $mensaje): string {
 function aia_sincronizar_github(PDO $pdo): array {
     if (!aia_github_ok()) return [false, 'GitHub no está configurado (faltan GITHUB_TOKEN y GITHUB_REPO). Los audios funcionan desde Neon.'];
     $pend = $pdo->query("SELECT numero, codigo, archivo, estado, item_id FROM audio_ia_registro WHERE github_estado <> 'ok' ORDER BY numero")->fetchAll();
-    $borr = aia_hay_borrados($pdo) ? $pdo->query("SELECT id, archivo, sha_git FROM audio_borrados WHERE github_estado <> 'ok'")->fetchAll() : [];
+    $borr = aia_hay_borrados($pdo) ? $pdo->query("SELECT id, archivo, sha_git FROM audio_borrados WHERE github_estado <> 'ok' AND archivo LIKE 'audios/%'")->fetchAll() : [];
     if (!$pend && !$borr) return [true, 'GitHub ya estaba al día.'];
     try {
         $listado = aia_gh_listar();

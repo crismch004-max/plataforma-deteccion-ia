@@ -149,7 +149,7 @@ try {
     $st->execute(['real']); $reales = $st->fetchAll();
     $registro = $pdo->query("SELECT codigo, estado, github_estado, github_error FROM audio_ia_registro WHERE github_estado <> 'ok' ORDER BY numero")->fetchAll();
     if (aia_hay_borrados($pdo)) {
-        foreach ($pdo->query("SELECT archivo FROM audio_borrados WHERE github_estado <> 'ok' ORDER BY archivo")->fetchAll(PDO::FETCH_COLUMN) as $a) {
+        foreach ($pdo->query("SELECT archivo FROM audio_borrados WHERE github_estado <> 'ok' AND archivo LIKE 'audios/%' ORDER BY archivo")->fetchAll(PDO::FETCH_COLUMN) as $a) {
             $registro[] = ['codigo' => $a, 'estado' => 'eliminado', 'github_estado' => 'pendiente', 'github_error' => null];
         }
     }

@@ -38,9 +38,9 @@ try {
 }
 if (!$item) { media_error(404); }
 
-// Audios con copia en Neon (subidos o generados desde el panel): esa copia manda, porque en la carpeta
-// puede quedar, hasta el próximo despliegue, un archivo eliminado que tenía el mismo número.
-if ($item['tipo'] === 'audio' && empty($_GET['m'])) {
+// Audios e imágenes con copia en Neon (subidos o generados desde el panel): esa copia manda, porque en la carpeta
+// puede quedar, hasta el próximo despliegue, un archivo eliminado (o su miniatura) con el mismo número.
+if ($item['id']) {
     try {
         $bd = db()->prepare('SELECT mime, datos FROM item_audio_datos WHERE item_id = ?');
         $bd->execute([$item['id']]);

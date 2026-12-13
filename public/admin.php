@@ -88,6 +88,7 @@ cabecera('Panel del investigador'); ?>
   <a class="btn btn-outline-dark" href="items.php">Ver ítems cargados</a>
   <a class="btn btn-outline-dark" href="admin_analisis.php">Análisis técnico de audios e imágenes</a>
   <a class="btn btn-outline-dark" href="admin_banco_audios.php">Audios generados con IA</a>
+  <a class="btn btn-outline-dark" href="admin_imagenes.php">Imágenes del banco</a>
 </p>
 
 <div class="row g-3 mb-4">
