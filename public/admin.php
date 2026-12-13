@@ -86,7 +86,7 @@ cabecera('Panel del investigador'); ?>
   <a class="btn btn-outline-dark" href="admin_csv.php?t=respuestas&amp;sep=pc">Versión para Excel en español</a>
   <a class="btn btn-outline-dark" href="admin_csv.php?t=items">Descargar ítems (.csv)</a>
   <a class="btn btn-outline-dark" href="items.php">Ver ítems cargados</a>
-  <a class="btn btn-outline-dark" href="admin_audios.php">Análisis técnico de audios</a>
+  <a class="btn btn-outline-dark" href="admin_analisis.php">Análisis técnico de audios e imágenes</a>
   <a class="btn btn-outline-dark" href="admin_banco_audios.php">Audios generados con IA</a>
 </p>
 
