@@ -55,6 +55,13 @@
     porId('nota-final').textContent = e.modificado ? ' (con tus cambios)' : '';
     porId('detalle-final').textContent = e.ajustes;
     porId('id-borrador').value = e.id;
+    if (e.origen) {   // copia de un audio del banco: se recuerda aunque luego se cambie la voz
+      porId('aviso-copia').hidden = false;
+      porId('caja-retirar').hidden = false;
+      porId('codigo-origen').textContent = porId('codigo-retirar').textContent = e.origen_codigo;
+      porId('retirar_origen').value = e.origen;
+      porId('retirar_origen').checked = true;
+    }
     history.replaceState(null, '', 'admin_banco_audios.php?abrir=' + e.id);
   }
 

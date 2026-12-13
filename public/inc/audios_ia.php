@@ -242,8 +242,22 @@ function aia_aprobar(PDO $pdo, array $ids, string $por): array {
         $nums = aia_siguientes_numeros($pdo, count($borradores), $externos);
         foreach ($borradores as $i => $b) {
             $n = $nums[$i]; $codigo = aia_codigo($n); $archivo = aia_archivo($n);
-            $motor = aia_motor($b['voz']);
-            $detalle = $motor . ' · ' . $b['voz'] . ' · velocidad ' . $b['velocidad'] . ' · tono ' . $b['tono'];
+            $origen = est_origen((string) $b['voz']);
+            if ($origen) {   // copia editada de un audio del banco: hereda su voz y herramienta
+                $src = est_item($pdo, $origen);
+                if (!$src) throw new RuntimeException('El audio que se estaba editando ya no existe.');
+                $st = $pdo->prepare("SELECT encode(sha256(COALESCE(editado, datos)), 'hex') FROM audio_borradores WHERE id = ?");
+                $st->execute([$b['id']]);
+                if ($st->fetchColumn() === hash('sha256', est_bytes_banco($pdo, $src))) {
+                    throw new RuntimeException('No hiciste cambios en la copia de ' . $src['codigo'] . ': ya está en el banco.');
+                }
+                $b['voz'] = (string) ($src['voz'] ?: 'desconocida');
+                $motor = (string) $src['herramienta'];
+                $detalle = 'Copia de ' . $src['codigo'] . ' · ' . $motor . ' · ' . $b['voz'];
+            } else {
+                $motor = aia_motor($b['voz']);
+                $detalle = $motor . ' · ' . $b['voz'] . ' · velocidad ' . $b['velocidad'] . ' · tono ' . $b['tono'];
+            }
             if (ed_disponible($pdo)) {   // deja constancia en la ficha; los ajustes exactos quedan en audio_originales.edicion
                 $st = $pdo->prepare('SELECT 1 FROM audio_borradores WHERE id = ? AND editado IS NOT NULL');
                 $st->execute([$b['id']]);

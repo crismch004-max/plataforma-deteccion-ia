@@ -67,10 +67,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             elseif ($accion === 'restaurar') { ed_restaurar($pdo, $id); flash('success', 'Borrador restaurado al audio original.'); }
             else { ed_previsualizar($pdo, $id, ed_params($_POST)); flash('success', 'Cambios aplicados. Escucha el borrador antes de aprobar.'); }
             $destino = 'admin_banco_audios.php?abrir=' . $id . '#editar-' . $id;
+        } elseif (isset($_POST['editar_item'])) {
+            $destino = 'admin_banco_audios.php?abrir=' . est_copiar($pdo, (int) $_POST['editar_item']) . '#estudio';
         } elseif ($accion === 'aprobar') {
             $r = aia_aprobar($pdo, (array) ($_POST['borradores'] ?? []), 'admin');
             flash('success', 'Incorporados al banco: ' . implode(', ', $r['codigos']) . '. Quedaron guardados en Neon.');
             if ($r['aviso']) { flash('warning', $r['aviso']); }
+            if (!empty($_POST['retirar_origen']) && aia_retirar($pdo, [(int) $_POST['retirar_origen']], true)) { flash('success', 'El audio anterior quedó retirado del banco.'); }
             [$ok, $msg] = aia_sincronizar_github($pdo);
             flash($ok ? 'success' : 'warning', $msg);
         } elseif ($accion === 'descartar') {
@@ -199,7 +202,7 @@ cabecera('Audios generados con IA'); ?>
   <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
   <div class="table-responsive"><table class="table table-sm table-striped align-middle">
     <caption>Audios con etiqueta IA</caption>
-    <thead><tr><th scope="col"><span class="visually-hidden">Seleccionar</span></th><th scope="col">Código</th><th scope="col">Archivo</th><th scope="col">Audio</th><th scope="col">Origen / voz</th><th scope="col">Neon</th><th scope="col">GitHub</th><th scope="col">Respuestas</th><th scope="col">Estado</th></tr></thead><tbody>
+    <thead><tr><th scope="col"><span class="visually-hidden">Seleccionar</span></th><th scope="col">Código</th><th scope="col">Archivo</th><th scope="col">Audio</th><th scope="col">Origen / voz</th><th scope="col">Neon</th><th scope="col">GitHub</th><th scope="col">Respuestas</th><th scope="col">Estado</th><th scope="col">Editar</th></tr></thead><tbody>
     <?php foreach ($ia as $a): ?>
       <tr><td><input class="form-check-input" type="checkbox" name="items[]" value="<?= (int) $a['id'] ?>" aria-label="Seleccionar <?= e($a['codigo']) ?>"></td>
         <th scope="row"><?= e($a['codigo']) ?></th><td><?= e($a['archivo']) ?></td>
@@ -208,7 +211,8 @@ cabecera('Audios generados con IA'); ?>
         <td><?= $a['en_neon'] ? 'Sí' : 'Solo en carpeta' ?></td>
         <td><?= $a['github_estado'] === null ? 'En el repositorio' : ($a['github_estado'] === 'ok' ? 'Sincronizado' : ($a['github_estado'] === 'error' ? 'Error' : 'Pendiente')) ?></td>
         <td><?= (int) $a['respuestas'] ?></td>
-        <td><?= $a['retirado'] ? 'Retirado' : ($a['activo'] ? 'Activo' : 'Inactivo') ?></td></tr>
+        <td><?= $a['retirado'] ? 'Retirado' : ($a['activo'] ? 'Activo' : 'Inactivo') ?></td>
+        <td><button class="btn btn-sm btn-outline-primary" type="submit" name="editar_item" value="<?= (int) $a['id'] ?>" aria-label="Editar <?= e($a['codigo']) ?>">Editar</button></td></tr>
     <?php endforeach; ?></tbody></table></div>
   <p class="d-flex flex-wrap gap-2">
     <button class="btn btn-outline-dark" type="submit" name="accion" value="retirar">Retirar del banco</button>

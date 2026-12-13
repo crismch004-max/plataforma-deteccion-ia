@@ -5,6 +5,48 @@
 /** Texto del borrador sin las etiquetas de emoción que se le antepusieron. */
 function est_texto_limpio(string $t): string { return trim((string) preg_replace('/^(\[[a-z ]+\]\s*)+/i', '', $t)); }
 
+// Un borrador que es copia de un audio del banco lleva voz = "copia:<id del ítem>".
+function est_origen(string $voz): int { return preg_match('/^copia:(\d+)$/', $voz, $m) ? (int) $m[1] : 0; }
+
+/** Ficha de un audio IA del banco: ítem y, si se generó aquí, su texto y voz. */
+function est_item(PDO $pdo, int $item): ?array {
+    $st = $pdo->prepare("SELECT i.id, i.codigo, i.archivo, i.herramienta, g.texto, g.voz, g.idioma, g.genero, g.velocidad, g.tono
+                         FROM items i LEFT JOIN audio_ia_registro g ON g.item_id = i.id WHERE i.id = ? AND i.tipo = 'audio' AND i.etiqueta = 'ia'");
+    $st->execute([$item]);
+    return $st->fetch() ?: null;
+}
+
+/** Bytes con los que se publica hoy un audio del banco (copia en Neon o archivo de la carpeta). */
+function est_bytes_banco(PDO $pdo, array $it): string {
+    $st = $pdo->prepare('SELECT datos FROM item_audio_datos WHERE item_id = ?'); $st->execute([$it['id']]);
+    $d = $st->fetchColumn();
+    if ($d !== false) return aia_leer_lob($d);
+    $f = __DIR__ . '/../items/' . $it['archivo'];
+    if (!is_file($f)) throw new RuntimeException('No se encontró el archivo de ' . $it['codigo'] . '.');
+    return (string) file_get_contents($f);
+}
+
+/** Crea un borrador a partir de un audio del banco para seguir editándolo. El audio del banco no se modifica. */
+function est_copiar(PDO $pdo, int $item): int {
+    if (!ed_disponible($pdo)) throw new RuntimeException('Primero ejecuta sql/migracion_efectos.sql en la base de datos.');
+    $it = est_item($pdo, $item);
+    if (!$it) throw new RuntimeException('Ese audio no está disponible para editar.');
+    $actual = est_bytes_banco($pdo, $it);
+    // Si ya se había editado, se parte de su original y se recuperan los ajustes, para no procesarlo dos veces.
+    $st = $pdo->prepare('SELECT datos, edicion FROM audio_originales WHERE item_id = ?'); $st->execute([$item]);
+    $o = $st->fetch();
+    $datos = $o ? aia_leer_lob($o['datos']) : $actual;
+    $ins = $pdo->prepare('INSERT INTO audio_borradores (texto, idioma, voz, genero, velocidad, tono, caracteres, mime, datos, editado, edicion)
+                          VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?) RETURNING id');
+    $ins->bindValue(1, (string) $it['texto']); $ins->bindValue(2, $it['idioma'] ?: EL_IDIOMA); $ins->bindValue(3, 'copia:' . $item);
+    $ins->bindValue(4, $it['genero'] ?: null); $ins->bindValue(5, $it['velocidad'] ?? 1); $ins->bindValue(6, $it['tono'] ?? 0);
+    $ins->bindValue(7, 'audio/mpeg'); $ins->bindValue(8, aia_lob($datos), PDO::PARAM_LOB);
+    if ($o) { $ins->bindValue(9, aia_lob($actual), PDO::PARAM_LOB); $ins->bindValue(10, $o['edicion']); }
+    else { $ins->bindValue(9, null, PDO::PARAM_NULL); $ins->bindValue(10, null, PDO::PARAM_NULL); }
+    $ins->execute();
+    return (int) $ins->fetchColumn();
+}
+
 /** Datos de un borrador para la pantalla (o null si ya no existe). */
 function est_estado(PDO $pdo, int $id): ?array {
     $extra = (ed_disponible($pdo) ? ', edicion, md5(editado) AS marca' : '') . (aia_hay_ajustes($pdo) ? ', ajustes' : '');
@@ -12,9 +54,13 @@ function est_estado(PDO $pdo, int $id): ?array {
     $st->execute([$id]);
     $b = $st->fetch();
     if (!$b) return null;
+    $origen = est_origen((string) $b['voz']);
+    $it = $origen ? est_item($pdo, $origen) : null;
+    if ($it) { $b['voz'] = (string) $it['voz']; }   // preselecciona la voz con la que se generó
     $url = 'admin_banco_audios.php?borrador=' . (int) $b['id'];
     $editado = !empty($b['edicion']);
-    return ['id' => (int) $b['id'], 'texto' => est_texto_limpio((string) $b['texto']), 'voz' => $b['voz'], 'idioma' => $b['idioma'],
+    return ['origen' => $it ? $origen : 0, 'origen_codigo' => $it['codigo'] ?? '',
+            'id' => (int) $b['id'], 'texto' => est_texto_limpio((string) $b['texto']), 'voz' => $b['voz'], 'idioma' => $b['idioma'],
             'caracteres' => (int) $b['caracteres'], 'ajustes' => (string) ($b['ajustes'] ?? ''),
             'original' => $url, 'modificado' => $editado ? $url . '&v=editado&h=' . $b['marca'] : '',
             'resumen' => $editado ? ed_resumen(ed_params(json_decode((string) $b['edicion'], true) ?: [])) : '',
@@ -59,6 +105,11 @@ function est_vista(PDO $pdo, array $voces, array $idiomas, array $borradores, ?a
     <?php endforeach; ?>
     <a class="btn btn-sm btn-link" href="admin_banco_audios.php">+ Audio nuevo</a></p>
 <?php endif; ?>
+
+<div class="alert alert-info" role="note" id="aviso-copia"<?= empty($actual['origen']) ? ' hidden' : '' ?>>
+  Estás editando una copia de <strong id="codigo-origen"><?= e($actual['origen_codigo'] ?? '') ?></strong>. El audio del banco no cambia; al guardar se crea uno nuevo.
+  Puedes modificar el sonido en el paso 3. Si cambias la voz, la emoción o el texto, se genera un audio nuevo y gasta caracteres.
+</div>
 
 <form method="post" id="form-generar" class="mb-4">
   <input type="hidden" name="accion" value="generar"><input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
@@ -143,6 +194,10 @@ function est_vista(PDO $pdo, array $voces, array $idiomas, array $borradores, ?a
     <form method="post" id="form-guardar" class="d-flex flex-wrap gap-2">
       <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
       <input type="hidden" name="borradores[]" id="id-borrador" value="<?= $hay ? $actual['id'] : '' ?>">
+      <div class="form-check w-100" id="caja-retirar"<?= empty($actual['origen']) ? ' hidden' : '' ?>>
+        <input class="form-check-input" type="checkbox" name="retirar_origen" id="retirar_origen" value="<?= (int) ($actual['origen'] ?? 0) ?>"<?= empty($actual['origen']) ? '' : ' checked' ?>>
+        <label class="form-check-label small" for="retirar_origen">Retirar del banco el audio anterior (<span id="codigo-retirar"><?= e($actual['origen_codigo'] ?? '') ?></span>) para que no queden dos parecidos. Se puede reactivar.</label>
+      </div>
       <button class="btn btn-success" type="submit" name="accion" value="aprobar">Guardar en el banco</button>
       <button class="btn btn-outline-danger" type="submit" name="accion" value="descartar">No guardar (descartar)</button>
     </form>
