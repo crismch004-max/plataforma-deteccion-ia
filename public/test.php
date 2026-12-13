@@ -117,7 +117,7 @@ if (empty($item)): ?>
         <div class="item-media"><img class="img-fluid" style="max-height:520px" src="<?= $ruta ?>" decoding="async" fetchpriority="high" alt="Imagen del ítem <?= $n ?>. Decide si es real o fue generada con inteligencia artificial."></div>
       <?php else: ?>
         <div class="item-media item-audio">
-          <p class="pildora mb-3"><?= icono('mic', 14) ?> Audio del ítem</p>
+          <div class="onda" aria-hidden="true"><?= str_repeat('<i></i>', 48) ?></div>
           <audio class="w-100" controls preload="auto" src="<?= $ruta ?>" aria-label="Audio del ítem <?= $n ?>"></audio>
           <p class="nota-ejemplo mt-3 mb-0">Puedes escuchar el audio las veces que quieras.</p>
         </div>

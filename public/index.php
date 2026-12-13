@@ -10,6 +10,7 @@ $hechos = 0;
 $total = 20;
 $cantidad = 0;
 $ultima = null;
+$tira_ultima = [];
 if ($u) {
     try {
         $pdo = db();
@@ -24,82 +25,107 @@ if ($u) {
         $lista = evaluaciones_finalizadas($pdo, $u['id']);
         $cantidad = count($lista);
         $ultima = $lista ? end($lista) : null;
+        $tira_ultima = $ultima ? array_map(fn($f) => (bool) $f['acierto'], respuestas_evaluacion($pdo, (int) $ultima['id'])) : [];
     } catch (Throwable $ex) {
         error_log($ex->getMessage());
     }
 }
-cabecera('Inicio', false); ?>
+cabecera('Inicio', false);
+$a_medias = $hechos > 0;
+$terminada = !$a_medias && $ultima; ?>
+<?php if ($aviso): ?><div class="alert alert-success mt-4" role="status"><?= e($aviso) ?></div><?php endif; ?>
+<?php if (!$u): ?>
 <section class="portada">
-  <?php if ($aviso): ?><div class="alert alert-success" role="status"><?= e($aviso) ?></div><?php endif; ?>
   <div class="portada-principal">
-  <div class="portada-texto">
-  <h1>¿Puedes distinguir <span class="palabra-real">lo real</span> de lo generado con <span class="palabra-ia">inteligencia artificial</span>?</h1>
-  <p class="lead-p">Descubre qué tan bien reconoces imágenes y audios creados con IA y qué tan seguro estás de tus respuestas. Al final recibes tu resultado con la respuesta correcta de cada ítem.</p>
-
-  <?php if (!$u): ?>
-  <div class="portada-botones">
-    <a class="btn btn-primary btn-comenzar" href="login.php">Comenzar el test <?= icono('flecha', 20) ?></a>
-    <a class="btn btn-outline-dark btn-lg" href="crear-cuenta.php">Registrarse</a>
-  </div>
-  <?php else: ?>
-  <div class="estado">
-    <?php if ($hechos > 0): ?>
-      <h2>Tienes un test a medias</h2>
-      <p>Vas en el ítem <?= min($hechos + 1, $total) ?> de <?= $total ?>. Tu avance está guardado.</p>
-    <?php elseif ($ultima): ?>
-      <h2>Tu último resultado: <?= (int) $ultima['aciertos'] ?> de <?= (int) $ultima['total'] ?></h2>
-      <p><?= $cantidad === 1 ? 'Completaste 1 evaluación.' : "Completaste $cantidad evaluaciones." ?> Puedes revisar tu reporte o hacer otra.</p>
-    <?php else: ?>
-      <h2>Aún no has empezado</h2>
-      <p>Son 20 ítems seguidos. Antes de comenzar verás las instrucciones.</p>
-    <?php endif; ?>
-    <div class="portada-botones">
-      <?php if ($hechos === 0 && $ultima): ?>
-        <a class="btn btn-primary btn-comenzar" href="resultado.php">Ver mi reporte <?= icono('flecha', 20) ?></a>
-        <a class="btn btn-outline-dark btn-lg" href="test.php">Nueva evaluación</a>
-      <?php else: ?>
-        <a class="btn btn-primary btn-comenzar" href="test.php"><?= $hechos > 0 ? 'Continuar el test' : 'Comenzar el test' ?> <?= icono('flecha', 20) ?></a>
-      <?php endif; ?>
-    </div>
-  </div>
-  <?php endif; ?>
-  <p class="aparte"><?= icono('reloj', 16) ?> 10 a 15 min · Anónimo y voluntario</p>
-  <p class="nota-ejemplo mb-0">Solo para mayores de edad.</p>
-  </div>
-
-  <figure class="comparador">
-    <input type="checkbox" id="pausa-comparador" class="comparador-pausa visually-hidden">
-    <div class="comparador-marco">
-      <div class="comparador-capa">
-        <img src="assets/portada/real.webp" width="640" height="640" alt="Fotografía real de un gato de ojos azules">
-        <span class="comparador-rotulo rotulo-real"><?= icono('camara', 16) ?> Fotografía real</span>
+    <div class="portada-texto">
+      <p class="rotulo">Imágenes y audios · 20 ítems</p>
+      <h1>¿Puedes distinguir <em class="palabra-real">lo real</em> de lo generado con <em class="palabra-ia">inteligencia artificial</em>?</h1>
+      <p class="lead-p">Descubre qué tan bien reconoces imágenes y audios creados con IA y qué tan seguro estás de tus respuestas. Al final recibes tu resultado con la respuesta correcta de cada ítem.</p>
+      <div class="portada-botones">
+        <a class="btn btn-primary btn-comenzar" href="login.php">Comenzar el test <?= icono('flecha', 20) ?></a>
+        <a class="enlace-flecha" href="crear-cuenta.php">Crear una cuenta</a>
       </div>
-      <div class="comparador-capa capa-ia">
-        <img src="assets/portada/ia.webp" width="640" height="640" alt="Imagen generada con inteligencia artificial: un gato junto a una copa">
-        <span class="comparador-rotulo rotulo-ia"><?= icono('ia', 16) ?> Generada con IA</span>
-      </div>
+      <p class="aparte">10 a 15 minutos · Anónimo y voluntario · Solo para mayores de edad</p>
     </div>
-    <label for="pausa-comparador" class="comparador-boton"><span class="txt-pausar">Pausar animación</span><span class="txt-seguir">Seguir animación</span></label>
-    <figcaption>Ejemplos de libre uso. No forman parte de la prueba.</figcaption>
-  </figure>
+
+    <figure class="comparador">
+      <input type="checkbox" id="pausa-comparador" class="comparador-pausa visually-hidden">
+      <div class="comparador-marco pelicula">
+        <div class="comparador-ventana">
+          <div class="comparador-capa">
+            <img src="assets/portada/real.webp" width="640" height="640" alt="Fotografía real de un gato de ojos azules">
+            <span class="comparador-rotulo rotulo-real">Fotografía real</span>
+          </div>
+          <div class="comparador-capa capa-ia">
+            <img src="assets/portada/ia.webp" width="640" height="640" alt="Imagen generada con inteligencia artificial: un gato junto a una copa">
+            <span class="comparador-rotulo rotulo-ia">Generada con IA</span>
+          </div>
+        </div>
+        <span class="pelicula-marca" aria-hidden="true">▸ 14A</span>
+      </div>
+      <figcaption><label for="pausa-comparador" class="comparador-boton"><span class="txt-pausar">Pausar animación</span><span class="txt-seguir">Seguir animación</span></label> · Ejemplos de libre uso. No forman parte de la prueba.</figcaption>
+    </figure>
   </div>
 
-  <ul class="consiste" aria-label="En qué consiste la prueba">
-    <li>
-      <div class="consiste-dibujo" aria-hidden="true"><?= icono('imagen', 44) ?></div>
-      <h2>10 imágenes</h2>
-      <p>Decide si cada una salió de una cámara o la creó una inteligencia artificial.</p>
-    </li>
-    <li>
-      <div class="consiste-dibujo onda" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-      <h2>10 audios</h2>
-      <p>Escucha y decide si habla una persona o es una voz generada.</p>
-    </li>
-    <li>
-      <div class="consiste-dibujo niveles" aria-hidden="true"><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i></div>
-      <h2>Tu seguridad</h2>
-      <p>En cada respuesta indicas qué tan seguro estás, en 5 niveles.</p>
-    </li>
-  </ul>
+  <ol class="consiste" aria-label="En qué consiste la prueba">
+    <li><span class="num-mono">01</span><h2>Observa</h2><p>10 imágenes. Decide si salieron de una cámara o las creó una inteligencia artificial.</p></li>
+    <li><span class="num-mono">02</span><h2>Escucha</h2><p>10 audios. Decide si habla una persona o es una voz generada.</p></li>
+    <li><span class="num-mono">03</span><h2>Califica tu seguridad</h2><p>En cada respuesta indicas, del 1 al 5, qué tan seguro estás. Al final ves tu reporte.</p></li>
+  </ol>
 </section>
+<?php else: ?>
+<section class="tablero">
+  <header class="tablero-cab">
+    <p class="rotulo">Tu espacio</p>
+    <h1>Hola, <em><?= e($u['usuario']) ?></em>.</h1>
+    <p class="lead-p"><?php if ($a_medias): ?>Tienes una prueba a medias. Tu avance está guardado: sigue donde la dejaste.<?php elseif ($terminada): ?>Tu última prueba: <strong><?= (int) $ultima['aciertos'] ?> de <?= (int) $ultima['total'] ?></strong> aciertos. Revisa tu reporte o haz una nueva.<?php else: ?>Todo está listo. Cuando quieras, empieza tu prueba: son 20 ítems seguidos.<?php endif; ?></p>
+  </header>
+
+  <div class="tablero-cuerpo">
+    <div class="hoja pelicula">
+      <div class="hoja-cab">
+        <p class="rotulo mb-0"><?= $terminada ? 'Tu última prueba · ítem por ítem' : 'Tu prueba' ?></p>
+        <p class="hoja-cuenta"><?php if ($terminada): ?><?= (int) $ultima['aciertos'] ?><span>/<?= (int) $ultima['total'] ?> aciertos</span><?php else: ?><?= $hechos ?><span>/<?= $total ?> respondidos</span><?php endif; ?></p>
+      </div>
+      <?php
+        $n_tira = $terminada ? count($tira_ultima) : $total;
+        $desc = $terminada ? 'Resultado de cada ítem de tu última prueba: ' . (int) $ultima['aciertos'] . ' aciertos de ' . (int) $ultima['total']
+                           : "Avance: $hechos de $total ítems respondidos";
+      ?>
+      <div class="tira" role="img" aria-label="<?= e($desc) ?>">
+        <?php for ($i = 0; $i < $n_tira; $i++):
+          if ($terminada)      { $cl = $tira_ultima[$i] ? 'ok' : 'mal'; }
+          elseif ($i < $hechos) { $cl = 'hecho'; }
+          elseif ($i === $hechos && $a_medias) { $cl = 'actual'; }
+          else                 { $cl = ''; } ?>
+          <span class="fotograma <?= $cl ?>"><b><?= sprintf('%02d', $i + 1) ?></b></span>
+        <?php endfor; ?>
+      </div>
+      <?php if ($terminada): ?><p class="hoja-leyenda" aria-hidden="true"><span class="fotograma ok"></span> Acierto <span class="fotograma mal"></span> Error</p><?php endif; ?>
+      <div class="portada-botones mb-0">
+        <?php if ($terminada): ?>
+          <a class="btn btn-primary btn-comenzar" href="resultado.php">Ver mi reporte <?= icono('flecha', 20) ?></a>
+          <a class="enlace-flecha" href="test.php">Hacer una nueva prueba</a>
+        <?php else: ?>
+          <a class="btn btn-primary btn-comenzar" href="test.php"><?= $a_medias ? 'Continuar en el ítem ' . min($hechos + 1, $total) : 'Comenzar el test' ?> <?= icono('flecha', 20) ?></a>
+          <?php if (!$a_medias): ?><span class="aparte">Antes del primer ítem verás las instrucciones.</span><?php endif; ?>
+        <?php endif; ?>
+      </div>
+    </div>
+
+    <nav class="indice" aria-label="Tus resultados">
+      <p class="rotulo">Tus resultados</p>
+      <?php foreach ([['resultado.php', 'Mi reporte', 'La respuesta correcta de cada ítem y cómo te fue según tu seguridad.'],
+                      ['historial.php', 'Mi progreso', 'Tus pruebas anteriores y cuánto has mejorado.'],
+                      ['resultado.php#guia', 'Guía de verificación', 'Qué hacer cuando dudes de una imagen, un audio o un mensaje.']] as $k => [$url, $tit, $txt]):
+        $abierto = $cantidad > 0 || $url === 'historial.php'; ?>
+        <?php if ($abierto): ?><a class="indice-fila" href="<?= $url ?>"><?php else: ?><div class="indice-fila bloqueada"><?php endif; ?>
+          <span class="num-mono"><?= sprintf('%02d', $k + 1) ?></span>
+          <span class="indice-txt"><strong><?= $tit ?></strong><small><?= $abierto ? $txt : 'Se habilita al terminar tu primera prueba.' ?></small></span>
+          <?php if ($abierto): ?><?= icono('flecha', 22) ?></a><?php else: ?></div><?php endif; ?>
+      <?php endforeach; ?>
+    </nav>
+  </div>
+</section>
+<?php endif; ?>
 <?php pie();

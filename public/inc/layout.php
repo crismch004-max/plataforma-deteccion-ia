@@ -59,26 +59,26 @@ function cabecera(string $titulo, bool $envolver = true, bool $menu = true): voi
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#3d1813">
+  <meta name="theme-color" content="#120e0b">
   <title><?= e($titulo) ?> · Detecta la IA</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,400..800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400..700&family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..700;1,6..96,400..700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="assets/estilo.css?v=<?= (int) @filemtime(__DIR__ . '/../assets/estilo.css') ?>" rel="stylesheet">
 </head>
 <body>
   <a class="salto" href="#contenido">Saltar al contenido</a>
-  <header class="barra"><div class="container">
+  <header class="barra"><div class="container" style="max-width:1140px">
     <a href="index.php">
-      <span class="logo">
-        <svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-          <path d="M2 2h28L2 30z" fill="#eaa43c"/>
-          <path d="M30 2v28H2z" fill="#c9533a"/>
-          <circle cx="16" cy="16" r="6.5" fill="#3d1813" stroke="#fdf3e6" stroke-width="2.5"/>
+      <span class="logo" aria-hidden="true">
+        <svg width="30" height="30" viewBox="0 0 30 30" focusable="false">
+          <path d="M15 2a13 13 0 0 0 0 26z" fill="#e9a23b"/>
+          <path d="M15 2a13 13 0 0 1 0 26z" fill="#c0402a"/>
+          <circle cx="15" cy="15" r="5" fill="#120e0b"/>
         </svg>
       </span>
-      <span class="marca-nombre">Detecta la IA</span>
+      <span class="marca-nombre">Detecta <em>la IA</em></span>
     </a>
     <div class="barra-der">
       <?php if ($usuario): ?>
@@ -89,7 +89,7 @@ function cabecera(string $titulo, bool $envolver = true, bool $menu = true): voi
           <?= enlace_menu('historial.php', 'Mi progreso') ?>
           <?php if ($con_reporte): ?><?= enlace_menu('resultado.php#guia', 'Guía de verificación') ?><?php endif; ?>
         <?php endif; ?>
-        <span class="chip-usuario"><?= icono('usuario', 16) ?> <?= e($usuario['usuario']) ?></span>
+        <span class="chip-usuario" title="Tu usuario"><?= e($usuario['usuario']) ?></span>
         <form method="post" action="salir.php"><?= csrf_campo() ?><button class="btn-salir" type="submit">Salir</button></form>
       </nav>
       <?php elseif (in_array($pagina, ['index.php', 'login.php', 'crear-cuenta.php'], true)): ?>
@@ -100,13 +100,13 @@ function cabecera(string $titulo, bool $envolver = true, bool $menu = true): voi
       <?php endif; ?>
     </div>
   </div></header>
-  <main id="contenido" class="container py-4" tabindex="-1" style="max-width:1100px">
+  <main id="contenido" class="container" tabindex="-1" style="max-width:1140px">
   <?php if ($envolver): ?><div class="panel"><?php endif; ?>
 <?php }
 function pie(): void { ?>
   <?php if (!empty($GLOBALS['_envuelto'])): ?></div><?php endif; ?>
   </main>
-  <footer class="container py-3 pie" style="max-width:1100px">Detecta la IA · Imágenes y audios: ¿reales o generados?</footer>
+  <footer class="container pie" style="max-width:1140px"><span>Detecta la IA</span><span>Imágenes y audios · ¿reales o generados?</span></footer>
 </body>
 </html>
 <?php }
