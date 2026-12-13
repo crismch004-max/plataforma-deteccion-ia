@@ -1,10 +1,12 @@
 <?php
-// Botón «Ajustar» de los audios (lo usa admin_analisis.php): iguala el volumen, recorta los demasiado largos en una pausa
-// y convierte a MP3. Primero se escucha el resultado; al guardar, el original queda en audio_ajustes y se puede deshacer.
+// Botón «Ajustar» de los audios (lo usa admin_analisis.php): cambia el volumen, recorta en una pausa y convierte a MP3.
+// Los valores salen calculados y se pueden mover. Primero se escucha; al guardar, el original queda en audio_ajustes.
+// Siempre se procesa desde ese original, así que volver a ajustar no acumula cambios.
 // Necesita inc/analisis_items.php e inc/audios_ia.php.
 
 const AJ_SR = 16000;              // frecuencia de trabajo solo para buscar las pausas
-const AJ_DIF_VOLUMEN = 1.0;       // LU: por debajo de esto no se toca el volumen
+const AJ_DIF_VOLUMEN = 1.0;       // LU: por debajo de esto no se propone tocar el volumen
+const AJ_MAX_DB = 30;             // límite de las barras de volumen
 
 /** Tabla de originales. Se crea sola la primera vez (también está en sql/migracion_ajustes.sql). */
 function aj_tabla(PDO $pdo): void {
@@ -16,6 +18,7 @@ function aj_tabla(PDO $pdo): void {
         cambios   TEXT         NOT NULL,
         creado_en TIMESTAMPTZ  NOT NULL DEFAULT now()
     )');
+    $pdo->exec('ALTER TABLE audio_ajustes ADD COLUMN IF NOT EXISTS parametros TEXT');   // valores de las barras
 }
 
 /** Volumen al que se igualan los audios: la mediana de los activos. $filas como en admin_analisis.php. */
@@ -23,6 +26,22 @@ function aj_volumen_objetivo(array $filas): ?float {
     $v = [];
     foreach ($filas as $f) if (isset($f['an']['volumen'])) $v[] = (float) $f['an']['volumen'];
     return $v ? round(an_percentil($v, 0.5), 1) : null;
+}
+
+/** Lo necesario para ajustar un audio: desde qué bytes se parte y qué valores proponer. $limite: segundos o null. */
+function aj_fuente(PDO $pdo, array $item, ?float $objetivo, ?float $limite): array {
+    $st = $pdo->prepare('SELECT datos, parametros FROM audio_ajustes WHERE item_id = ?'); $st->execute([$item['id']]);
+    $o = $st->fetch();
+    $bytes = $o ? aia_leer_lob($o['datos']) : an_bytes($pdo, $item);
+    $an = an_analizar($bytes, 'audio', true);
+    if (!empty($an['error'])) throw new RuntimeException($item['codigo'] . ': ' . $an['error']);
+    $dif = ($objetivo === null || $an['volumen'] === null) ? 0.0 : $objetivo - $an['volumen'];
+    $recomendado = abs($dif) >= AJ_DIF_VOLUMEN ? (int) max(-AJ_MAX_DB, min(AJ_MAX_DB, round($dif))) : 0;
+    $tope = (int) ceil($an['duracion']);
+    $guardado = $o ? (json_decode((string) $o['parametros'], true) ?: []) : [];
+    return ['bytes' => $bytes, 'an' => $an, 'ajustado' => (bool) $o, 'recomendado' => $recomendado, 'tope' => $tope,
+            'db' => (int) ($guardado['db'] ?? $recomendado),
+            'max' => (int) min($tope, $guardado['max'] ?? ($limite ?? $tope))];
 }
 
 /** Momento (en segundos) donde cortar para no pasar de $max: la última pausa; si no hay, el punto más silencioso. [segundos, ¿había pausa?] */
@@ -55,11 +74,12 @@ function aj_punto_corte(string $ruta, float $max): array {
 }
 
 /**
- * Prepara la versión ajustada (con caché temporal). $vol: LUFS objetivo o null; $max: duración máxima en segundos o null.
+ * Prepara la versión ajustada (con caché temporal). $db: cambio de volumen; $max: duración máxima en segundos.
  * Devuelve ['mp3' => bytes, 'cambios' => [textos], 'sin_pausa' => bool].
  */
-function aj_procesar(string $original, array $an, ?float $vol, ?float $max): array {
-    $clave = sys_get_temp_dir() . '/ajuste_1_' . sha1($original . '|' . $vol . '|' . $max);
+function aj_procesar(string $original, array $an, float $db, float $max): array {
+    $db = max(-AJ_MAX_DB, min(AJ_MAX_DB, $db));
+    $clave = sys_get_temp_dir() . '/ajuste_2_' . sha1($original . '|' . $db . '|' . $max);
     if (is_file("$clave.mp3") && is_file("$clave.json")) {
         $j = json_decode((string) file_get_contents("$clave.json"), true);
         if (is_array($j)) return $j + ['mp3' => (string) file_get_contents("$clave.mp3")];
@@ -69,14 +89,13 @@ function aj_procesar(string $original, array $an, ?float $vol, ?float $max): arr
         file_put_contents($ent, $original);
         $filtros = []; $cambios = []; $sin_pausa = false;
         $dur = (float) ($an['duracion'] ?? 0);
-        if ($max !== null && $dur > $max) {
+        if ($dur > $max) {
             [$corte, $pausa] = aj_punto_corte($ent, $max);
             $sin_pausa = !$pausa;
             $filtros[] = 'atrim=end=' . number_format($corte, 2, '.', '') . ',afade=t=out:st=' . number_format(max(0, $corte - 0.15), 2, '.', '') . ':d=0.15';
             $cambios[] = 'Recorta de ' . an_num($dur, 1) . ' s a ' . an_num($corte, 1) . ' s';
         }
-        if ($vol !== null && isset($an['volumen']) && abs($vol - $an['volumen']) >= AJ_DIF_VOLUMEN) {
-            $db = max(-30.0, min(30.0, $vol - (float) $an['volumen']));
+        if (abs($db) >= 0.5) {
             $filtros[] = 'volume=' . number_format($db, 2, '.', '') . 'dB,alimiter=limit=0.95:level=false';   // el limitador evita que se distorsione al subir
             $cambios[] = ($db > 0 ? 'Sube' : 'Baja') . ' el volumen ' . an_num(abs($db), 0) . ' dB';
         }
@@ -126,25 +145,25 @@ function aj_item(PDO $pdo, int $id): ?array {
     return $st->fetch() ?: null;
 }
 
-/** Guarda el ajuste de un audio. El primer original se conserva aunque se ajuste varias veces. Devuelve los cambios aplicados. */
-function aj_guardar(PDO $pdo, int $id, ?float $vol, ?float $max): array {
+/** Guarda el ajuste de un audio. El original se conserva la primera vez y de él se parte siempre. */
+function aj_guardar(PDO $pdo, int $id, float $db, float $max): array {
     aj_tabla($pdo);
     $item = aj_item($pdo, $id);
     if (!$item) throw new RuntimeException('El audio ya no está en el banco.');
-    $actual = an_bytes($pdo, $item);
-    $an = an_item($pdo, $item, true);
-    if (!empty($an['error'])) throw new RuntimeException($item['codigo'] . ': ' . $an['error']);
-    $r = aj_procesar($actual, $an, $vol, $max);
-    if (!$r['cambios']) throw new RuntimeException($item['codigo'] . ': no hay nada que cambiar.');
-    $mime = ['MP3' => 'audio/mpeg', 'AAC' => 'audio/mp4', 'OPUS' => 'audio/ogg', 'VORBIS' => 'audio/ogg'][$an['codec']] ?? (str_starts_with($an['codec'], 'PCM') ? 'audio/wav' : 'audio/mpeg');
+    $f = aj_fuente($pdo, $item, null, null);
+    $r = aj_procesar($f['bytes'], $f['an'], $db, $max);
+    if (!$r['cambios']) throw new RuntimeException($item['codigo'] . ': con esos valores queda igual que el original' . ($f['ajustado'] ? '; usa «Deshacer».' : '.'));
+    $codec = $f['an']['codec'];
+    $mime = ['MP3' => 'audio/mpeg', 'AAC' => 'audio/mp4', 'OPUS' => 'audio/ogg', 'VORBIS' => 'audio/ogg'][$codec] ?? (str_starts_with($codec, 'PCM') ? 'audio/wav' : 'audio/mpeg');
     $archivo = preg_replace('/\.[A-Za-z0-9]+$/', '.mp3', $item['archivo']);
     $pdo->beginTransaction();
     try {
         $pdo->query('SELECT pg_advisory_xact_lock(' . AIA_BLOQUEO . ')');
-        $st = $pdo->prepare('INSERT INTO audio_ajustes (item_id, mime, datos, archivo, cambios) VALUES (?, ?, ?, ?, ?)
-                             ON CONFLICT (item_id) DO UPDATE SET cambios = audio_ajustes.cambios || \'; \' || EXCLUDED.cambios, creado_en = now()');
-        $st->bindValue(1, $id, PDO::PARAM_INT); $st->bindValue(2, $mime); $st->bindValue(3, aia_lob($actual), PDO::PARAM_LOB);
-        $st->bindValue(4, $item['archivo']); $st->bindValue(5, implode('; ', $r['cambios']));
+        // Si ya había una fila, el original y su nombre se quedan como estaban.
+        $st = $pdo->prepare('INSERT INTO audio_ajustes (item_id, mime, datos, archivo, cambios, parametros) VALUES (?, ?, ?, ?, ?, ?)
+                             ON CONFLICT (item_id) DO UPDATE SET cambios = EXCLUDED.cambios, parametros = EXCLUDED.parametros, creado_en = now()');
+        $st->bindValue(1, $id, PDO::PARAM_INT); $st->bindValue(2, $mime); $st->bindValue(3, aia_lob($f['bytes']), PDO::PARAM_LOB);
+        $st->bindValue(4, $item['archivo']); $st->bindValue(5, implode('; ', $r['cambios'])); $st->bindValue(6, json_encode(['db' => $db, 'max' => $max]));
         $st->execute();
         aj_publicar($pdo, $item, $r['mp3'], 'audio/mpeg', $archivo);
         $pdo->commit();

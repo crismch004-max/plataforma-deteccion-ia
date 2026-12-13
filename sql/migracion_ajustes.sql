@@ -8,3 +8,4 @@ CREATE TABLE IF NOT EXISTS audio_ajustes (
     cambios   TEXT         NOT NULL,
     creado_en TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
+ALTER TABLE audio_ajustes ADD COLUMN IF NOT EXISTS parametros TEXT;   -- valores de las barras de volumen y duración

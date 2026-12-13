@@ -158,19 +158,24 @@ function an_bytes(PDO $pdo, array $item): string {
 
 /** Análisis de un ítem, con caché. Si $calcular es false y no está en caché devuelve null. */
 function an_item(PDO $pdo, array $item, bool $calcular): ?array {
-    $bytes = an_bytes($pdo, $item);
-    $cache = sys_get_temp_dir() . '/analisis_' . AN_VERSION . '_' . sha1($item['tipo'] . $bytes) . '.json';
-    if (is_file($cache)) { $r = json_decode((string) file_get_contents($cache), true); if (is_array($r)) return $r; }
+    return an_analizar(an_bytes($pdo, $item), $item['tipo'], $calcular);
+}
+
+/** Análisis de unos bytes ya leídos. 'huella' cambia cuando cambia el archivo (evita que el navegador repita uno viejo). */
+function an_analizar(string $bytes, string $tipo, bool $calcular): ?array {
+    $huella = substr(sha1($bytes), 0, 8);
+    $cache = sys_get_temp_dir() . '/analisis_' . AN_VERSION . '_' . sha1($tipo . $bytes) . '.json';
+    if (is_file($cache)) { $r = json_decode((string) file_get_contents($cache), true); if (is_array($r)) return $r + ['huella' => $huella]; }
     if (!$calcular) return null;
     $tmp = tempnam(sys_get_temp_dir(), 'ite');
     try {
         file_put_contents($tmp, $bytes);
-        $r = $item['tipo'] === 'audio' ? an_audio($tmp) : an_imagen($tmp);
+        $r = $tipo === 'audio' ? an_audio($tmp) : an_imagen($tmp);
     } catch (Throwable $ex) {
         $r = ['error' => $ex->getMessage()];
     } finally { @unlink($tmp); }
     @file_put_contents($cache, json_encode($r));
-    return $r;
+    return $r + ['huella' => $huella];
 }
 
 /** Imagen PNG del espectrograma de un audio. */
