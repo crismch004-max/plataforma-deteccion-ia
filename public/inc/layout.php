@@ -7,7 +7,7 @@ function icono(string $nombre, int $tam = 20): string {
     $p = [
         'camara' => '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
         'mic'    => '<path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/>',
-        'ia'     => '<path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z"/>',
+        'ia'     => '<rect x="5" y="5" width="14" height="14" rx="1"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/>',
         'lista'  => '<line x1="17" y1="10" x2="3" y2="10"/><line x1="21" y1="6" x2="3" y2="6"/><line x1="21" y1="14" x2="3" y2="14"/><line x1="17" y1="18" x2="3" y2="18"/>',
         'ojo'    => '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
         'no'     => '<circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/>',
@@ -38,14 +38,15 @@ function pasos_barra(int $activo): void {
 /** $envolver = true: el contenido va dentro de una tarjeta blanca (páginas del equipo). false: cada página arma sus tarjetas. */
 function cabecera(string $titulo, bool $envolver = true): void { $GLOBALS['_envuelto'] = $envolver; $usuario = usuario_actual(); ?>
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-bs-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#3d1813">
   <title><?= e($titulo) ?> · Detecta la IA</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,400..800&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="assets/estilo.css?v=<?= (int) @filemtime(__DIR__ . '/../assets/estilo.css') ?>" rel="stylesheet">
 </head>
@@ -54,16 +55,15 @@ function cabecera(string $titulo, bool $envolver = true): void { $GLOBALS['_envu
   <header class="barra"><div class="container">
     <a href="index.php">
       <span class="logo">
-        <svg width="22" height="22" viewBox="0 0 32 32" fill="none" aria-hidden="true" focusable="false">
-          <circle cx="14" cy="14" r="9" stroke="#fff" stroke-width="3"/>
-          <path d="M21 21l7 7" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
-          <path d="M10 14.5l3 3 5-6" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+          <path d="M2 2h28L2 30z" fill="#eaa43c"/>
+          <path d="M30 2v28H2z" fill="#c9533a"/>
+          <circle cx="16" cy="16" r="6.5" fill="#3d1813" stroke="#fdf3e6" stroke-width="2.5"/>
         </svg>
       </span>
-      <span>Detecta la IA</span>
+      <span class="marca-nombre">Detecta la IA</span>
     </a>
     <div class="barra-der">
-      <span class="etiqueta-estudio">Estudio ESPE · Grupo 6</span>
       <?php if ($usuario): ?>
       <nav class="barra-nav" aria-label="Cuenta">
         <a href="historial.php"><?= icono('grafico', 18) ?> <span>Mi progreso</span></a>
@@ -79,7 +79,7 @@ function cabecera(string $titulo, bool $envolver = true): void { $GLOBALS['_envu
 function pie(): void { ?>
   <?php if (!empty($GLOBALS['_envuelto'])): ?></div><?php endif; ?>
   </main>
-  <footer class="container py-3 pie" style="max-width:1100px">Grupo 6 · Universidad de las Fuerzas Armadas ESPE · Lectura y Escritura de Textos Académicos</footer>
+  <footer class="container py-3 pie" style="max-width:1100px">Detecta la IA · Imágenes y audios: ¿reales o generados?</footer>
 </body>
 </html>
 <?php }

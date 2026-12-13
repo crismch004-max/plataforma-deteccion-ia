@@ -276,7 +276,7 @@ cabecera('Análisis técnico'); ?>
       <span class="badge text-bg-<?= $f['etiqueta'] === 'ia' ? 'primary' : 'secondary' ?>"><?= $f['etiqueta'] === 'ia' ? 'IA' : 'Real' ?></span></div>
     <?php if (!empty($a['error'])): ?><p class="small text-danger"><?= e($a['error']) ?></p>
     <?php elseif ($tipo === 'imagen'): ?>
-      <a href="<?= $media ?>" target="_blank" rel="noopener"><img src="<?= $media ?>&amp;m=1" alt="<?= e($f['codigo']) ?>" loading="lazy" class="img-fluid rounded mb-2" style="max-height:180px;width:100%;object-fit:contain;background:#f4f4f4"></a>
+      <a href="<?= $media ?>" target="_blank" rel="noopener"><img src="<?= $media ?>&amp;m=1" alt="<?= e($f['codigo']) ?>" loading="lazy" class="img-fluid rounded mb-2" style="max-height:180px;width:100%;object-fit:contain;background:var(--hundido)"></a>
       <dl class="row small mb-0">
         <dt class="col-5">Tamaño</dt><dd class="col-7"><?= (int) $a['ancho'] ?> × <?= (int) $a['alto'] ?> (<?= e(mb_strtolower_seguro($a['forma'])) ?>)</dd>
         <dt class="col-5">Archivo</dt><dd class="col-7"><?= e($a['formato']) ?>, <?= e(an_num($a['peso_kb'], 0)) ?> KB</dd>
