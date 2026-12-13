@@ -6,6 +6,7 @@ require __DIR__ . '/inc/db.php';
 require __DIR__ . '/inc/banco.php';
 require __DIR__ . '/inc/test.php';
 require __DIR__ . '/inc/admin.php';
+require __DIR__ . '/inc/panel.php';
 
 $clave = getenv('ADMIN_KEY');
 $con_clave = $clave && hash_equals($clave, $_GET['k'] ?? '');
@@ -36,6 +37,7 @@ $cfg = banco_config();
 $activos = count(array_filter($items, fn($i) => $i['activo']));
 cabecera('Ítems cargados'); ?>
 <h1 class="h3">Banco de ítems (<?= $activos ?> activos de <?= count($items) ?>)</h1>
+<p><a class="btn btn-outline-dark" href="admin.php">← Volver al panel</a></p>
 <?php if ($err): ?><div class="alert alert-danger" role="alert"><?= e($err) ?></div><?php endif; ?>
 
 <?php if ($sync): ?>
@@ -45,7 +47,18 @@ cabecera('Ítems cargados'); ?>
 </div>
 <?php endif; ?>
 
-<div class="tarjeta mb-3">
+<section aria-labelledby="sec-contenido">
+  <h2 class="seccion" id="sec-contenido">Contenido de la prueba</h2>
+  <p class="nota-ejemplo">Lo que ven y escuchan los participantes.</p>
+  <div class="row g-3">
+  <?php tarjeta_panel('mic', 'Audios', 'Generar audios con IA, subir grabaciones reales y retirar o borrar.',
+      [['Administrar audios', 'admin_banco_audios.php', true]], activos($resumen, 'audio'));
+  tarjeta_panel('imagen', 'Imágenes', 'Subir imágenes reales o generadas con IA y retirar o borrar.',
+      [['Administrar imágenes', 'admin_imagenes.php', true]], activos($resumen, 'imagen')); ?>
+  </div>
+</section>
+
+<div class="tarjeta mb-3 mt-4">
   <p class="tarjeta-titulo">Distribución actual</p>
   <ul class="mb-3">
     <?php foreach ($cfg['rangos'] as $r): ?><li>Del <?= (int) $r['desde'] ?> al <?= (int) $r['hasta'] ?>: <?= $r['etiqueta'] === 'ia' ? 'generados con IA' : 'reales' ?></li><?php endforeach; ?>

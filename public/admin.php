@@ -4,6 +4,7 @@ require __DIR__ . '/inc/layout.php';
 require __DIR__ . '/inc/db.php';
 require __DIR__ . '/inc/admin.php';
 require __DIR__ . '/inc/analitica.php';
+require __DIR__ . '/inc/panel.php';
 
 admin_sesion();
 $error = '';
@@ -70,26 +71,6 @@ try {
 }
 $nombres_etq = ['ia' => 'Generado por IA', 'real' => 'Real'];
 
-/** Tarjeta de una herramienta del panel. $botones = [[texto, enlace, es_principal]]. */
-function tarjeta_panel(string $icono, string $titulo, string $texto, array $botones, string $dato = ''): void { ?>
-  <div class="col-md-6"><div class="accion">
-    <div class="accion-cab"><span class="info-ico"><?= icono($icono) ?></span><h3><?= e($titulo) ?></h3></div>
-    <p><?= e($texto) ?></p>
-    <?php if ($dato !== ''): ?><p class="accion-dato"><?= e($dato) ?></p><?php endif; ?>
-    <div class="accion-botones">
-    <?php foreach ($botones as [$t, $url, $principal]): ?>
-      <a class="btn <?= $principal ? 'btn-primary' : 'btn-outline-dark' ?>" href="<?= e($url) ?>"><?= e($t) ?></a>
-    <?php endforeach; ?>
-    </div>
-  </div></div>
-<?php }
-
-/** "22 activos: 12 de IA y 10 reales". */
-function activos(array $banco, string $tipo): string {
-    $ia = $banco[$tipo]['ia'] ?? 0; $real = $banco[$tipo]['real'] ?? 0;
-    return 'En la prueba: ' . ($ia + $real) . " ($ia de IA y $real reales)";
-}
-
 cabecera('Panel del investigador'); ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <h1 class="h3 mb-0">Panel del investigador</h1>
@@ -100,22 +81,11 @@ cabecera('Panel del investigador'); ?>
 </div>
 
 <?php if (!$error_db): /* Las herramientas se muestran aunque todavía no haya respuestas. */ ?>
-<section aria-labelledby="sec-contenido">
-  <h2 class="seccion" id="sec-contenido">Contenido de la prueba</h2>
-  <p class="nota-ejemplo">Lo que ven y escuchan los participantes.</p>
-  <div class="row g-3">
-  <?php tarjeta_panel('mic', 'Audios', 'Generar audios con IA, subir grabaciones reales y retirar o borrar.',
-      [['Administrar audios', 'admin_banco_audios.php', true]], activos($banco, 'audio'));
-  tarjeta_panel('imagen', 'Imágenes', 'Subir imágenes reales o generadas con IA y retirar o borrar.',
-      [['Administrar imágenes', 'admin_imagenes.php', true]], activos($banco, 'imagen')); ?>
-  </div>
-</section>
-
 <section aria-labelledby="sec-revisar">
   <h2 class="seccion" id="sec-revisar">Revisión antes de publicar</h2>
   <p class="nota-ejemplo">Para comprobar que el contenido esté bien y no delate la respuesta.</p>
   <div class="row g-3">
-  <?php tarjeta_panel('ojo', 'Ítems cargados', 'Ver la lista completa del banco con sus archivos.',
+  <?php tarjeta_panel('ojo', 'Ítems', 'Ver la lista completa del banco con sus archivos.',
       [['Ver ítems', 'items.php', false]]);
   tarjeta_panel('grafico', 'Análisis técnico', 'Comparar audios e imágenes para detectar pistas involuntarias.',
       [['Abrir análisis', 'admin_analisis.php', false]]); ?>

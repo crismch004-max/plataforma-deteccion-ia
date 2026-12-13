@@ -173,7 +173,7 @@ if (!$error_bd) { try { [$ext] = aia_numeros_externos($pdo); $proximo = aia_codi
 
 cabecera('Audios generados con IA'); ?>
 <h1 class="h3">Audios generados con IA</h1>
-<p><a href="admin.php">← Volver al panel</a> · <a href="admin_analisis.php?tipo=audio">Análisis técnico</a></p>
+<p class="d-flex flex-wrap align-items-center gap-3"><a class="btn btn-outline-dark" href="items.php">← Volver a Ítems</a> <a href="admin_analisis.php?tipo=audio">Análisis técnico</a></p>
 
 <?php foreach ($mensajes as [$tipo, $texto]): ?><div class="alert alert-<?= e($tipo) ?>" role="status"><?= e($texto) ?></div><?php endforeach; ?>
 <?php if ($error_bd): ?><div class="alert alert-warning" role="alert"><?= e($error_bd) ?></div><?php pie(); exit; endif; ?>

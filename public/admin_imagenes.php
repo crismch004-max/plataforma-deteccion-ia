@@ -66,7 +66,7 @@ $items = $pdo->query("SELECT i.id, i.codigo, i.etiqueta, i.subtipo, i.herramient
 
 cabecera('Imágenes del banco'); ?>
 <h1 class="h3">Imágenes del banco</h1>
-<p><a href="admin.php">← Volver al panel</a> · <a href="admin_analisis.php?tipo=imagen">Análisis técnico</a></p>
+<p class="d-flex flex-wrap align-items-center gap-3"><a class="btn btn-outline-dark" href="items.php">← Volver a Ítems</a> <a href="admin_analisis.php?tipo=imagen">Análisis técnico</a></p>
 <?php foreach ($mensajes as [$tipo, $texto]): ?><div class="alert alert-<?= e($tipo) ?>" role="status"><?= e($texto) ?></div><?php endforeach; ?>
 <ul class="small"><li>GitHub: <?= aia_github_ok() ? 'configurado' : '<strong>sin configurar</strong>; las imágenes se guardan solo en Neon hasta configurarlo' ?>.</li></ul>
 

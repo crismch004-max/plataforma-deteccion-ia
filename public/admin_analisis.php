@@ -150,7 +150,7 @@ function tabla_problemas(array $lista, array $nivel, string $caption, array $ids
 
 cabecera('Análisis técnico'); ?>
 <h1 class="h3">Análisis técnico del banco</h1>
-<p><a href="admin.php">← Volver al panel</a> · <a href="admin_banco_audios.php">Administrar audios</a> · <a href="admin_imagenes.php">Administrar imágenes</a> · <a href="admin_audios.php">Detalle acústico avanzado</a></p>
+<p><a href="admin.php">← Volver al panel</a> · <a href="admin_banco_audios.php">Administrar audios</a> · <a href="admin_imagenes.php">Administrar imágenes</a></p>
 
 <ul class="nav nav-pills mb-3">
   <li class="nav-item"><a class="nav-link<?= $tipo === 'imagen' ? ' active" aria-current="page' : '' ?>" href="admin_analisis.php?tipo=imagen">Imágenes</a></li>
