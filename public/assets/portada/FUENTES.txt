@@ -1,0 +1,7 @@
+Imagenes de ejemplo de la pagina de inicio (NO forman parte del banco de la prueba).
+Recortadas y reducidas a 640x640 en formato WebP.
+
+ia.webp   - Generada con DALL-E. Dominio publico.
+            Wikimedia Commons: "DALL·E 2025-03-26 15.59.28 - A realistic image of a wine glass filled with red wine..."
+real.webp - Fotografia real. CC0.
+            Wikimedia Commons: "Tabby cat with blue eyes-3336579.jpg"

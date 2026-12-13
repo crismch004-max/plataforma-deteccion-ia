@@ -146,17 +146,50 @@ fieldset .form-check:has(input:focus-visible) { outline: 3px solid var(--azul); 
 .info-fila strong { display: block; color: var(--marino); }
 .info-ico { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 2.4rem; height: 2.4rem; border-radius: .7rem; background: var(--suave); color: var(--azul); }
 
-/* Portada */
-.portada .etiqueta { display: inline-flex; align-items: center; gap: .35rem; background: var(--suave); color: var(--azul-oscuro); font-weight: 600; font-size: .9rem; border-radius: 2rem; padding: .3rem .95rem; margin-bottom: 1rem; }
-.portada h1 { font-size: clamp(2rem, 5vw, 3.2rem); line-height: 1.1; font-weight: 800; margin-bottom: 1rem; }
-.lead-p { font-size: 1.15rem; color: #475569; margin-bottom: 1.5rem; }
-.cifras { display: flex; flex-wrap: wrap; gap: 1rem 2.5rem; border-top: 1px solid var(--borde); padding-top: 1.25rem; margin: 0 0 1rem; }
-.cifras dt { font-size: 2rem; font-weight: 800; color: var(--azul); line-height: 1; }
-.cifras dd { margin: .2rem 0 0; font-size: .9rem; color: #475569; max-width: 11rem; }
-.maqueta { background: #fff; border: 1px solid var(--borde); border-radius: 1.25rem; padding: 1.25rem; box-shadow: 0 12px 40px rgba(67, 56, 202, .15); }
-.maqueta-img { height: 220px; border-radius: 1rem; background: linear-gradient(135deg, #a5b4fc, #67e8f9); display: flex; align-items: flex-end; padding: .75rem; }
-.maqueta-op { flex: 1; text-align: center; font-weight: 600; border: 2px solid var(--borde-fuerte); border-radius: .75rem; padding: .6rem; color: var(--marino); }
-.maqueta-op.activa { background: var(--azul); border-color: var(--azul); color: #fff; }
+/* Portada: contenido centrado, un solo paso claro y la comparación real / IA */
+.portada { max-width: 860px; margin: 0 auto; text-align: center; padding: 1.5rem 0 1rem; }
+.portada .etiqueta { display: inline-flex; align-items: center; gap: .35rem; background: var(--suave); color: var(--azul-oscuro); font-weight: 600; font-size: .95rem; border-radius: 2rem; padding: .35rem 1rem; margin-bottom: 1.25rem; }
+.portada h1 { font-size: clamp(2rem, 5.2vw, 3.4rem); line-height: 1.12; font-weight: 800; letter-spacing: -.02em; margin-bottom: 1.25rem; text-wrap: balance; }
+.lead-p { font-size: clamp(1.1rem, 2vw, 1.25rem); color: #475569; max-width: 40rem; margin: 0 auto 2rem; text-wrap: pretty; }
+.portada-botones { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; margin-bottom: .9rem; }
+.btn-comenzar { display: inline-flex; align-items: center; justify-content: center; gap: .6rem; min-height: 60px; min-width: 16rem; font-size: 1.2rem; border-radius: 2rem; padding: .8rem 2.2rem; }
+.portada-botones .btn-lg { display: inline-flex; align-items: center; gap: .5rem; min-height: 60px; border-radius: 2rem; }
+
+.comparador { max-width: 30rem; margin: 2.5rem auto; }
+.comparador-marco { position: relative; aspect-ratio: 1; border-radius: 1.5rem; overflow: hidden; background: #e2e8f0; box-shadow: 0 18px 45px rgba(15, 23, 42, .16); }
+.comparador-capa { position: absolute; inset: 0; }
+.comparador-capa img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.comparador-rotulo { position: absolute; left: 50%; bottom: 1rem; transform: translateX(-50%); display: inline-flex; align-items: center; gap: .4rem; white-space: nowrap; font-weight: 700; font-size: 1rem; border-radius: 2rem; padding: .45rem 1.1rem; }
+.rotulo-real { background: #fff; color: var(--marino); }
+.rotulo-ia { background: var(--azul); color: #fff; }
+/* Solo se anima la opacidad: lo dibuja la tarjeta gráfica y casi no consume recursos */
+.capa-ia { animation: comparar 8s ease-in-out infinite; }
+@keyframes comparar { 0%, 38% { opacity: 0; } 50%, 88% { opacity: 1; } 100% { opacity: 0; } }
+.comparador-pausa:checked ~ .comparador-marco .capa-ia { animation-play-state: paused; }
+.comparador-boton { display: inline-flex; align-items: center; min-height: 44px; margin-top: .6rem; padding: .3rem 1rem; color: var(--azul-oscuro); font-weight: 600; font-size: .95rem; text-decoration: underline; cursor: pointer; border-radius: .6rem; }
+.comparador-boton .txt-seguir, .comparador-pausa:checked ~ .comparador-boton .txt-pausar { display: none; }
+.comparador-pausa:checked ~ .comparador-boton .txt-seguir { display: inline; }
+.comparador-pausa:focus-visible ~ .comparador-boton { outline: 3px solid var(--azul); outline-offset: 2px; }
+.comparador figcaption { font-size: .88rem; color: #475569; }
+/* Si la persona pide menos movimiento, se ven las dos imágenes, una junto a la otra */
+@media (prefers-reduced-motion: reduce) {
+  .comparador { max-width: 44rem; }
+  .comparador-marco { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; aspect-ratio: auto; background: none; box-shadow: none; overflow: visible; }
+  .comparador-capa { position: relative; aspect-ratio: 1; border-radius: 1rem; overflow: hidden; }
+  .capa-ia { animation: none; }
+  .comparador-boton { display: none; }
+  .comparador-rotulo { font-size: .85rem; padding: .3rem .7rem; }
+}
+
+.cifras { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin: 0 0 1.25rem; }
+.cifras > div { background: #fff; border: 1px solid var(--borde); border-radius: 1rem; padding: 1.1rem .75rem; }
+.cifras dt { font-size: 2rem; font-weight: 800; color: var(--azul); line-height: 1.1; }
+.cifras dd { margin: .25rem 0 0; font-size: .95rem; color: #475569; line-height: 1.4; }
+@media (max-width: 575.98px) {
+  .portada { padding-top: .25rem; }
+  .portada-botones .btn { width: 100%; justify-content: center; }
+  .cifras { grid-template-columns: 1fr; gap: .6rem; }
+}
 
 /* Ítem del test */
 .tarjeta-preguntas { padding: 1.5rem; }
@@ -300,3 +333,9 @@ body:has(dialog[open]) { overflow: hidden; }
 .plegable { border: 1px solid var(--borde); border-radius: 1rem; background: #fff; padding: .75rem 1rem; margin-bottom: .75rem; }
 .plegable > summary { font-weight: 700; color: var(--marino); cursor: pointer; }
 .plegable > summary:focus-visible { outline: 3px solid var(--azul); outline-offset: 3px; }
+
+/* Respuesta suave de los botones en toda la plataforma */
+.btn { transition: background-color .15s, border-color .15s, color .15s, box-shadow .15s, transform .15s; }
+.btn:hover:not(:disabled) { transform: translateY(-1px); }
+.btn:active:not(:disabled) { transform: translateY(0); box-shadow: none; }
+@media (prefers-reduced-motion: reduce) { .btn { transition: none; } .btn:hover:not(:disabled) { transform: none; } }
