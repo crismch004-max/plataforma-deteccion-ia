@@ -7,7 +7,7 @@
 const IMG_MAX_ARCHIVOS = 10;
 const IMG_LADO = 1024;
 const IMG_RUTA_REPO = 'public/items/imagenes';
-const IMG_HERRAMIENTAS = ['ChatGPT', 'Gemini', 'Otra IA'];
+const IMG_HERRAMIENTAS = ['ChatGPT', 'Gemini'];
 
 function img_carpeta(): string { return banco_config()['tipos']['imagen']['carpeta']; }
 
