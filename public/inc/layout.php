@@ -35,8 +35,25 @@ function pasos_barra(int $activo): void {
   </ol>
 <?php }
 
+function enlace_menu(string $destino, string $texto): string {
+    $actual = basename($_SERVER['SCRIPT_NAME'] ?? '') === $destino ? ' aria-current="page"' : '';
+    return '<a href="' . e($destino) . '"' . $actual . '>' . e($texto) . '</a>';
+}
+
 /** $envolver = true: el contenido va dentro de una tarjeta blanca (páginas del equipo). false: cada página arma sus tarjetas. */
-function cabecera(string $titulo, bool $envolver = true): void { $GLOBALS['_envuelto'] = $envolver; $usuario = usuario_actual(); ?>
+function cabecera(string $titulo, bool $envolver = true, bool $menu = true): void {
+    $GLOBALS['_envuelto'] = $envolver;
+    $usuario = usuario_actual();
+    $pagina = basename($_SERVER['SCRIPT_NAME'] ?? '');
+    // El reporte y la guía solo aparecen después de terminar un test: verlos antes podría cambiar las respuestas.
+    $con_reporte = false;
+    if ($usuario && $menu) {
+        try {
+            $st = db()->prepare('SELECT 1 FROM evaluaciones WHERE usuario_id = ? AND finalizada_en IS NOT NULL LIMIT 1');
+            $st->execute([$usuario['id']]);
+            $con_reporte = (bool) $st->fetchColumn();
+        } catch (Throwable $ex) { error_log('menú: ' . $ex->getMessage()); }
+    } ?>
 <!DOCTYPE html>
 <html lang="es" data-bs-theme="dark">
 <head>
@@ -65,10 +82,20 @@ function cabecera(string $titulo, bool $envolver = true): void { $GLOBALS['_envu
     </a>
     <div class="barra-der">
       <?php if ($usuario): ?>
-      <nav class="barra-nav" aria-label="Cuenta">
-        <a href="historial.php"><?= icono('grafico', 18) ?> <span>Mi progreso</span></a>
+      <nav class="barra-nav" aria-label="Menú principal">
+        <?= enlace_menu('index.php', 'Inicio') ?>
+        <?php if ($menu): ?>
+          <?php if ($con_reporte): ?><?= enlace_menu('resultado.php', 'Mi reporte') ?><?php endif; ?>
+          <?= enlace_menu('historial.php', 'Mi progreso') ?>
+          <?php if ($con_reporte): ?><?= enlace_menu('resultado.php#guia', 'Guía de verificación') ?><?php endif; ?>
+        <?php endif; ?>
         <span class="chip-usuario"><?= icono('usuario', 16) ?> <?= e($usuario['usuario']) ?></span>
         <form method="post" action="salir.php"><?= csrf_campo() ?><button class="btn-salir" type="submit">Salir</button></form>
+      </nav>
+      <?php elseif (in_array($pagina, ['index.php', 'login.php', 'crear-cuenta.php'], true)): ?>
+      <nav class="barra-nav" aria-label="Cuenta">
+        <?= enlace_menu('login.php', 'Iniciar sesión') ?>
+        <a class="btn-salir" href="crear-cuenta.php">Registrarse</a>
       </nav>
       <?php endif; ?>
     </div>

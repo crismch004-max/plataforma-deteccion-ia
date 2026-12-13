@@ -14,6 +14,19 @@ try {
     if ((int) $pdo->query('SELECT COUNT(*) FROM items WHERE activo')->fetchColumn() === 0) {
         throw new RuntimeException('Aún no hay ítems cargados.');
     }
+    // Antes del primer ítem se muestran las instrucciones; la evaluación se crea al pulsar «Empezar».
+    if ($_SERVER['REQUEST_METHOD'] === 'GET' && !isset($_GET['empezar'])) {
+        $respondidos = 0;
+        if ($activa = evaluacion_activa($pdo, $u['id'])) {
+            $st = $pdo->prepare('SELECT COUNT(*) FROM respuestas WHERE evaluacion_id = ?');
+            $st->execute([$activa]);
+            $respondidos = (int) $st->fetchColumn();
+        }
+        if ($respondidos === 0) {
+            instrucciones_test();
+            exit;
+        }
+    }
     $eid = obtener_o_crear_evaluacion($pdo, $u['id'], $pid);
     $orden = orden_items($pdo, $eid);
     $total = count($orden);
@@ -80,13 +93,12 @@ try {
     $error = 'No se pudo cargar el test en este momento. Intenta de nuevo en unos minutos.';
 }
 
-cabecera('Test', false);
+cabecera('Test', false, false);
 if (empty($item)): ?>
   <div class="tarjeta-centro"><div class="alert alert-danger mb-0" role="alert"><?= e($error ?: 'No hay ítems disponibles.') ?></div></div>
 <?php else:
   $n = $hechos + 1; $pct = (int) round($hechos / $total * 100); $ruta = ruta_item($item['archivo']);
   $es_img = $item['tipo'] === 'imagen'; ?>
-  <?php pasos_barra(3); ?>
   <div class="d-flex justify-content-between align-items-center mb-2">
     <h1 class="h4 mb-0" id="progreso">Ítem <?= $n ?> de <?= $total ?></h1>
     <span class="pildora"><?= icono($es_img ? 'imagen' : 'mic', 14) ?> <?= $es_img ? 'Imagen' : 'Audio' ?></span>

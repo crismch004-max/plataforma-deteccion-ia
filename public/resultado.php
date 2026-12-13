@@ -57,7 +57,6 @@ else { $lectura = 'Casi siempre respondiste con mucha seguridad.'; }
 $pct_total = $total ? (int) round($aciertos / $total * 100) : 0;
 $pt = function (int $ok, int $n): int { return $n ? (int) round($ok / $n * 100) : 0; };
 cabecera('Tu resultado', false); ?>
-<?php pasos_barra(4); ?>
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-3">
   <div>
     <h1 class="h2 mb-1">Tu resultado</h1>

@@ -1,6 +1,24 @@
 <?php
 // Lógica compartida del test.
 
+/** Pantalla previa al primer ítem. */
+function instrucciones_test(): void {
+    cabecera('Instrucciones', false, false); ?>
+<div class="tarjeta-centro">
+  <h1 class="h2">Antes de empezar</h1>
+  <ul class="lista-ok my-4">
+    <li><?= icono('lista', 18) ?> <span>Son <strong>20 ítems seguidos</strong>: 10 imágenes y 10 audios, mezclados. Toma de 10 a 15 minutos.</span></li>
+    <li><?= icono('mic', 18) ?> <span>Usa <strong>audífonos o parlantes</strong> y busca un lugar sin ruido.</span></li>
+    <li><?= icono('ok', 18) ?> <span>En cada uno decide si es <strong>real o generado con IA</strong> e indica qué tan seguro estás, del 1 al 5.</span></li>
+    <li><?= icono('ojo', 18) ?> <span>Responde con tu propio criterio, sin buscar en otras páginas. No se puede volver atrás.</span></li>
+    <li><?= icono('reloj', 18) ?> <span>Las respuestas correctas se muestran al final. Si sales, tu avance queda guardado.</span></li>
+  </ul>
+  <a class="btn btn-primary w-100 btn-comenzar" href="test.php?empezar=1">Empezar <?= icono('flecha', 20) ?></a>
+  <p class="text-center mt-3 mb-0"><a href="index.php">Volver al inicio</a></p>
+</div>
+<?php pie();
+}
+
 function orden_items(PDO $pdo, int $evaluacion_id): array {
     $st = $pdo->prepare('SELECT item_id FROM evaluacion_items WHERE evaluacion_id = ? ORDER BY orden');
     $st->execute([$evaluacion_id]);

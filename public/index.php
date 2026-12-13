@@ -2,19 +2,31 @@
 require __DIR__ . '/inc/layout.php';
 require __DIR__ . '/inc/db.php';
 require __DIR__ . '/inc/evaluaciones.php';
-$u = requerir_login();
+iniciar_sesion();                 // la portada se ve sin cuenta; con sesión muestra en qué va la persona
+$u = usuario_actual();
 $aviso = $_SESSION['aviso'] ?? '';
 unset($_SESSION['aviso']);
-$en_curso = null;
+$hechos = 0;
+$total = 20;
 $cantidad = 0;
-try {
-    $pdo = db();
-    $en_curso = evaluacion_activa($pdo, $u['id']);
-    $st = $pdo->prepare('SELECT COUNT(*) FROM evaluaciones WHERE usuario_id = ? AND finalizada_en IS NOT NULL');
-    $st->execute([$u['id']]);
-    $cantidad = (int) $st->fetchColumn();
-} catch (Throwable $ex) {
-    error_log($ex->getMessage());
+$ultima = null;
+if ($u) {
+    try {
+        $pdo = db();
+        if ($en_curso = evaluacion_activa($pdo, $u['id'])) {
+            $st = $pdo->prepare('SELECT COUNT(*) FROM respuestas WHERE evaluacion_id = ?');
+            $st->execute([$en_curso]);
+            $hechos = (int) $st->fetchColumn();
+            $st = $pdo->prepare('SELECT COUNT(*) FROM evaluacion_items WHERE evaluacion_id = ?');
+            $st->execute([$en_curso]);
+            $total = (int) $st->fetchColumn() ?: $total;
+        }
+        $lista = evaluaciones_finalizadas($pdo, $u['id']);
+        $cantidad = count($lista);
+        $ultima = $lista ? end($lista) : null;
+    } catch (Throwable $ex) {
+        error_log($ex->getMessage());
+    }
 }
 cabecera('Inicio', false); ?>
 <section class="portada">
@@ -24,10 +36,33 @@ cabecera('Inicio', false); ?>
   <h1>¿Puedes distinguir <span class="palabra-real">lo real</span> de lo generado con <span class="palabra-ia">inteligencia artificial</span>?</h1>
   <p class="lead-p">Descubre qué tan bien reconoces imágenes y audios creados con IA y qué tan seguro estás de tus respuestas. Al final recibes tu resultado con la respuesta correcta de cada ítem.</p>
 
+  <?php if (!$u): ?>
   <div class="portada-botones">
-    <a class="btn btn-primary btn-comenzar" href="test.php"><?= $en_curso ? 'Continuar la evaluación' : ($cantidad ? 'Nueva evaluación' : 'Comenzar el test') ?> <?= icono('flecha', 20) ?></a>
-    <?php if ($cantidad): ?><a class="btn btn-outline-dark btn-lg" href="historial.php"><?= icono('grafico', 18) ?> Mi progreso</a><?php endif; ?>
+    <a class="btn btn-primary btn-comenzar" href="login.php">Comenzar el test <?= icono('flecha', 20) ?></a>
+    <a class="btn btn-outline-dark btn-lg" href="crear-cuenta.php">Registrarse</a>
   </div>
+  <?php else: ?>
+  <div class="estado">
+    <?php if ($hechos > 0): ?>
+      <h2>Tienes un test a medias</h2>
+      <p>Vas en el ítem <?= min($hechos + 1, $total) ?> de <?= $total ?>. Tu avance está guardado.</p>
+    <?php elseif ($ultima): ?>
+      <h2>Tu último resultado: <?= (int) $ultima['aciertos'] ?> de <?= (int) $ultima['total'] ?></h2>
+      <p><?= $cantidad === 1 ? 'Completaste 1 evaluación.' : "Completaste $cantidad evaluaciones." ?> Puedes revisar tu reporte o hacer otra.</p>
+    <?php else: ?>
+      <h2>Aún no has empezado</h2>
+      <p>Son 20 ítems seguidos. Antes de comenzar verás las instrucciones.</p>
+    <?php endif; ?>
+    <div class="portada-botones">
+      <?php if ($hechos === 0 && $ultima): ?>
+        <a class="btn btn-primary btn-comenzar" href="resultado.php">Ver mi reporte <?= icono('flecha', 20) ?></a>
+        <a class="btn btn-outline-dark btn-lg" href="test.php">Nueva evaluación</a>
+      <?php else: ?>
+        <a class="btn btn-primary btn-comenzar" href="test.php"><?= $hechos > 0 ? 'Continuar el test' : 'Comenzar el test' ?> <?= icono('flecha', 20) ?></a>
+      <?php endif; ?>
+    </div>
+  </div>
+  <?php endif; ?>
   <p class="aparte"><?= icono('reloj', 16) ?> 10 a 15 min · Anónimo y voluntario</p>
   <p class="nota-ejemplo mb-0">Solo para mayores de edad.</p>
   </div>
