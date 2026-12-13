@@ -129,7 +129,7 @@ function est_vista(PDO $pdo, array $voces, array $idiomas, array $borradores, ?a
     <div class="col-12" id="voz-ficha" hidden><div class="border rounded p-2 small"><strong id="voz-estado"></strong><div id="voz-info" class="text-muted"></div>
       <div class="mt-1">Muestra de la voz (no gasta caracteres):</div><audio controls preload="none" id="voz-muestra" hidden></audio></div></div>
     <div class="col-12">
-      <button class="btn btn-primary" type="submit" id="boton-escuchar">▶ Escuchar mi texto</button>
+      <button class="btn btn-primary" type="submit" id="boton-escuchar">Generar audio</button>
       <div class="form-check form-switch mt-2"><input class="form-check-input" type="checkbox" id="auto" checked>
         <label class="form-check-label small" for="auto">Actualizar al instante al cambiar voz, emoción o texto (cada versión nueva gasta caracteres de tu cuota)</label></div>
       <div id="estado-generar" class="small mt-1" role="status" aria-live="polite"></div>

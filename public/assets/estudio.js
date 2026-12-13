@@ -1,4 +1,4 @@
-// Creación de audios sin recargar: cada cambio se envía al servidor y se escucha al momento.
+// Creación de audios sin recargar: cada cambio se aplica al momento; se reproduce solo cuando se pulsa play.
 (function () {
   var raiz = document.getElementById('estudio');
   if (!raiz) { return; }
@@ -35,8 +35,6 @@
     el.textContent = texto;
     el.className = 'small mt-1' + (error ? ' text-danger' : ' text-muted');
   }
-
-  function sonar(a) { var p = a.play(); if (p && p.catch) { p.catch(function () {}); } }
 
   function poner(a, url) {
     if (url) { a.src = url; a.hidden = false; } else { a.removeAttribute('src'); a.load(); }
@@ -92,7 +90,7 @@
     if (ocupado) { pendiente = generarAudio; return; }
     if (!generar.elements.textos.value.trim() || !generar.elements.voz.value) { return; }
     var f = firma();
-    if (f === ultima) { sonar(actual && actual.modificado ? modificado : original); return; }
+    if (f === ultima) { aviso('estado-generar', 'El audio ya está actualizado. Pulsa ▶ para escucharlo.'); return; }
     var d = datos(generar);
     d.set('accion', 'generar_uno');
     d.set('anterior', actual ? actual.id : '');
@@ -101,11 +99,10 @@
     enviar(d).then(function (e) {
       ultima = f;
       pintar(e);
-      aviso('estado-generar', 'Listo (' + e.caracteres + ' caracteres).');
+      aviso('estado-generar', 'Listo (' + e.caracteres + ' caracteres). Pulsa ▶ para escucharlo.');
       if (hayCambiosDeSonido()) {   // vuelve a aplicar los ajustes de sonido a la voz nueva
-        return enviarEfectos('previsualizar').then(function () { sonar(modificado); });
+        return enviarEfectos('previsualizar');
       }
-      sonar(original);
     }).catch(function (err) { aviso('estado-generar', err.message, true); }).then(siguiente);
   }
 
@@ -123,8 +120,7 @@
     bloquear(true);
     aviso('estado-editar', 'Aplicando cambios…');
     enviarEfectos(accion).then(function () {
-      aviso('estado-editar', '');
-      sonar(actual.modificado ? modificado : original);
+      aviso('estado-editar', 'Cambios aplicados. Pulsa ▶ para escucharlos.');
     }).catch(function (err) { aviso('estado-editar', err.message, true); }).then(siguiente);
   }
 
