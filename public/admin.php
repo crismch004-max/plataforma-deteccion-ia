@@ -86,6 +86,13 @@ try {
 }
 $nombres_etq = ['ia' => 'Generado por IA', 'real' => 'Real'];
 
+// El panel se muestra por secciones, una a la vez.
+$secciones = ['resumen' => 'Resumen', 'confianza' => 'Confianza', 'items' => 'Dificultad por ítem',
+              'utilidad' => 'Utilidad y modelo', 'apoyo' => 'Datos de apoyo', 'herramientas' => 'Herramientas'];
+$s = (string) (is_string($_GET['s'] ?? null) ? $_GET['s'] : '');
+if (!isset($secciones[$s])) { $s = 'resumen'; }
+$enlace = fn(string $sec, bool $todos): string => 'admin.php?s=' . $sec . ($todos ? '&intentos=todos' : '');
+
 cabecera('Panel del investigador'); ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <h1 class="h3 mb-0">Panel del investigador</h1>
@@ -95,7 +102,13 @@ cabecera('Panel del investigador'); ?>
   </form>
 </div>
 
-<?php if (!$error_db): /* Las herramientas se muestran aunque todavía no haya respuestas. */ ?>
+<nav class="menu-panel" aria-label="Secciones del panel">
+<?php foreach ($secciones as $clave => $nombre): ?>
+  <a href="<?= e($enlace($clave, $intentos_todos)) ?>"<?= $clave === $s ? ' aria-current="page"' : '' ?>><?= e($nombre) ?></a>
+<?php endforeach; ?>
+</nav>
+
+<?php if ($s === 'herramientas'): /* se muestran aunque todavía no haya respuestas */ ?>
 <section aria-labelledby="sec-revisar">
   <h2 class="seccion" id="sec-revisar">Revisión antes de publicar</h2>
   <p class="nota-ejemplo">Para comprobar que el contenido esté bien y no delate la respuesta.</p>
@@ -121,22 +134,26 @@ cabecera('Panel del investigador'); ?>
       [['Descargar .csv', 'admin_csv.php?t=items', false]]); ?>
   </div>
 </section>
-
-<h2 class="seccion">Resultados</h2>
 <?php endif; ?>
 
 <?php if ($error_db): ?><div class="alert alert-danger" role="alert"><?= e($error_db) ?></div>
+<?php elseif ($s === 'herramientas'): ?>
 <?php elseif ($r['respuestas'] === 0): ?><div class="alert alert-info" role="status">Aún no hay respuestas registradas.</div>
 <?php else: ?>
 
+<?php if ($s === 'resumen'): ?>
 <div class="row g-3 mb-4">
   <div class="col-sm-6 col-lg-3"><div class="tarjeta-dato"><div class="valor"><?= $r['completos'] ?> / <?= $r['evaluaciones'] ?></div>Evaluaciones terminadas (<?= $r['participantes'] ?> participantes)</div></div>
   <div class="col-sm-6 col-lg-3"><div class="tarjeta-dato"><div class="valor"><?= $r['respuestas'] ?></div>Respuestas</div></div>
   <div class="col-sm-6 col-lg-3"><div class="tarjeta-dato"><div class="valor"><?= pct_a($r['ok'], $r['respuestas']) ?> %</div>Acierto global</div></div>
   <div class="col-sm-6 col-lg-3"><div class="tarjeta-dato"><div class="valor"><?= $r['seguro_n'] ? pct_a($r['seguro_mal'], $r['seguro_n']) . ' %' : '—' ?></div>Errores con confianza 4 o 5</div></div>
 </div>
-<p class="nota-ejemplo">No se cuentan los <a href="admin_participantes.php">participantes de prueba</a>. <?php if ($intentos_todos): ?>Aciertos y tablas con <strong>todos los intentos</strong>. <a href="admin.php">Ver solo el primero</a>.<?php else: ?>Aciertos y tablas solo con el <strong>primer intento</strong> de cada persona, porque después ya conoce respuestas. <a href="admin.php?intentos=todos">Ver todos los intentos</a>.<?php endif; ?></p>
+<?php endif; ?>
+<?php if ($s !== 'utilidad'): ?>
+<p class="nota-ejemplo">No se cuentan los <a href="admin_participantes.php">participantes de prueba</a>. <?php if ($intentos_todos): ?>Aciertos y tablas con <strong>todos los intentos</strong>. <a href="<?= e($enlace($s, false)) ?>">Ver solo el primero</a>.<?php else: ?>Aciertos y tablas solo con el <strong>primer intento</strong> de cada persona, porque después ya conoce respuestas. <a href="<?= e($enlace($s, true)) ?>">Ver todos los intentos</a>.<?php endif; ?></p>
+<?php endif; ?>
 
+<?php if ($s === 'resumen'): ?>
 <h2 class="h4 mt-4">Aciertos por tipo de contenido</h2>
 <?php tabla_aciertos('Porcentaje de aciertos según el tipo de contenido', 'Tipo', array_combine(array_map(fn($t) => $t === 'imagen' ? 'Imágenes' : 'Audios', array_keys($r['tipo'])), array_values($r['tipo']))); ?>
 <h2 class="h4 mt-4">Sensibilidad y especificidad</h2>
@@ -144,10 +161,12 @@ cabecera('Panel del investigador'); ?>
 <?php tabla_aciertos('Aciertos según lo que el contenido realmente era', 'Contenido real', array_combine(
     array_map(fn($k) => ($k === 'ia' ? 'Generado por IA (sensibilidad)' : 'Real (especificidad)'), array_keys($r['etiqueta'])), array_values($r['etiqueta']))); ?>
 
+<?php elseif ($s === 'confianza'): ?>
 <h2 class="h4 mt-4">Calibración de la confianza del grupo</h2>
 <?php tabla_aciertos('Porcentaje de aciertos según el nivel de confianza', 'Confianza', array_combine(
     ['1 · Nada seguro', '2 · Poco seguro', '3 · Medianamente seguro', '4 · Bastante seguro', '5 · Totalmente seguro'], array_values($r['confianza']))); ?>
 
+<?php elseif ($s === 'items'): ?>
 <h2 class="h4 mt-4">Dificultad de cada ítem</h2>
 <p>El índice de dificultad es la proporción de aciertos: cuanto más bajo, más difícil fue el ítem. Ordenados del más difícil al más fácil.</p>
 <div class="table-responsive"><table class="table calib align-middle">
@@ -159,11 +178,10 @@ cabecera('Panel del investigador'); ?>
   <?php endforeach; ?>
   </tbody></table></div>
 
+<?php elseif ($s === 'utilidad'): ?>
 <?php panel_utilidad_modelo($todas); ?>
 
-<details class="mt-4">
-  <summary class="h5">Datos de apoyo: distinción, tiempos, comportamiento y perfil</summary>
-
+<?php else: /* apoyo */ ?>
 <?php panel_distincion($filas); ?>
 
 <h2 class="h4 mt-4">Tiempos de respuesta</h2>
@@ -198,7 +216,7 @@ cabecera('Panel del investigador'); ?>
     <tr><th scope="row"><?= e(['movil' => 'Celular', 'tablet' => 'Tableta', 'computadora' => 'Computadora'][$d] ?? $d) ?></th><td><?= $n ?></td></tr>
   <?php endforeach; ?>
   </tbody></table></div>
-</details>
+<?php endif; ?>
 
 <p class="nota-ejemplo">Con una muestra pequeña, estos porcentajes son descriptivos y no permiten generalizar.</p>
 <?php endif;
