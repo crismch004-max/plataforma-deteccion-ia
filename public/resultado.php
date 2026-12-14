@@ -42,7 +42,7 @@ foreach ($todas as $cand) { if ((int) $cand['num'] === (int) $ev['num'] - 1) { $
 // Pista y marca de cada ítem. Se consultan aparte: si las columnas aún no existen, el resultado sigue funcionando.
 $extra = [];
 try {
-    foreach ($pdo->query('SELECT id, pista, marca_x, marca_y, marca_r FROM items') as $r) { $extra[(int) $r['id']] = $r; }
+    foreach ($pdo->query('SELECT * FROM items') as $r) { $extra[(int) $r['id']] = $r; }
 } catch (Throwable $ex) { error_log($ex->getMessage()); }
 
 $aciertos = 0; $por = ['imagen' => [0, 0], 'audio' => [0, 0]];
@@ -198,12 +198,13 @@ cabecera('Tu resultado', false); ?>
 
 <div class="tarjeta mb-3" id="revision">
   <p class="tarjeta-titulo">Revisa las imágenes</p>
-  <p>Estas son las imágenes del test en el orden en que las viste. Cuando una tiene un error visible, se marca con un círculo.</p>
+  <p>Estas son las imágenes del test en el orden en que las viste. Cuando una tiene errores visibles, se marcan con círculos.</p>
   <div class="revision-grid">
   <?php foreach ($filas as $n => $f): if ($f['tipo'] !== 'imagen') { continue; }
       $x = $extra[(int) $f['item_id']] ?? [];
       $es_ia = $f['etiqueta'] === 'ia';
-      $marca = $es_ia && isset($x['marca_x'], $x['marca_y'], $x['marca_r']) && $x['pista'] !== null && $x['pista'] !== '';
+      $marcas = ($es_ia && !empty($x['pista'])) ? marcas_item($x) : [];
+      $zonas = count($marcas) > 1 ? 'las zonas marcadas' : 'la zona marcada';
       if ($es_ia && !empty($x['pista'])) { $texto = $x['pista']; }
       elseif ($es_ia) { $texto = 'No se ven errores visibles. Las imágenes generadas con IA pueden verse totalmente reales, por eso conviene buscar la fuente antes de confiar en lo que se ve.'; }
       else {
@@ -212,15 +213,15 @@ cabecera('Tu resultado', false); ?>
           $declara_ia = is_file($original) && strpos((string) file_get_contents($original), 'trainedAlgorithmicMedia') !== false;
           $texto = $declara_ia ? trim((string) $f['herramienta']) : 'Imagen auténtica, de autoría propia y utilizada con la debida autorización.';
       }
-      $alt = 'Imagen del ítem ' . ($n + 1) . ($marca ? ', con un círculo en la zona del error: ' . $x['pista'] : ''); ?>
+      $alt = 'Imagen del ítem ' . ($n + 1) . ($marcas ? ', con ' . (count($marcas) > 1 ? count($marcas) . ' círculos en las zonas' : 'un círculo en la zona') . ' del error: ' . $x['pista'] : ''); ?>
     <article class="revision">
       <h3 class="h6 mb-2">Ítem <?= $n + 1 ?></h3>
       <p class="mb-2"><span class="pildora <?= $es_ia ? 'pildora-ia' : 'pildora-real' ?>"><?= icono($es_ia ? 'ia' : 'camara', 14) ?> <?= $es_ia ? 'Generada con IA' : 'Real' ?></span> <span class="pildora <?= $f['acierto'] ? 'pildora-ok' : 'pildora-mal' ?>"><?= $f['acierto'] ? 'Acertaste' : 'Te equivocaste' ?></span></p>
       <div class="img-marcada">
         <img src="<?= e(miniatura($f['archivo'])) ?>" alt="<?= e($alt) ?>" loading="lazy" decoding="async">
-        <?php if ($marca): ?><span class="marca" aria-hidden="true" style="left:<?= (int) $x['marca_x'] ?>%;top:<?= (int) $x['marca_y'] ?>%;width:<?= 2 * (int) $x['marca_r'] ?>%"></span><?php endif; ?>
+        <?php foreach ($marcas as [$mx, $my, $mr]): ?><span class="marca" aria-hidden="true" style="left:<?= $mx ?>%;top:<?= $my ?>%;width:<?= 2 * $mr ?>%"></span><?php endforeach; ?>
       </div>
-      <?php if ($texto !== ''): ?><p class="mb-0 mt-2"><?= $marca ? '<strong>Mira la zona marcada:</strong> ' : '' ?><?= e($texto) ?></p><?php endif; ?>
+      <?php if ($texto !== ''): ?><p class="mb-0 mt-2"><?= $marcas ? '<strong>Mira ' . $zonas . ':</strong> ' : '' ?><?= e($texto) ?></p><?php endif; ?>
     </article>
   <?php endforeach; ?>
   </div>

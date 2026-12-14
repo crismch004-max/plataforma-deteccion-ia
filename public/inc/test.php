@@ -34,6 +34,21 @@ function orden_items(PDO $pdo, int $evaluacion_id): array {
     return array_map('intval', $ids);
 }
 
+const MARCAS_MAX = 6;   // círculos por imagen
+
+/** Círculos de una imagen como [[x, y, radio], ...]. Las pistas antiguas tienen uno solo, en marca_x, marca_y y marca_r. */
+function marcas_item(array $fila): array {
+    $lista = json_decode((string) ($fila['marcas'] ?? ''), true);
+    if (!is_array($lista) || !$lista) {
+        $lista = isset($fila['marca_x'], $fila['marca_y']) ? [[$fila['marca_x'], $fila['marca_y'], $fila['marca_r'] ?? 10]] : [];
+    }
+    $ok = [];
+    foreach ($lista as $m) {
+        if (is_array($m) && isset($m[0], $m[1], $m[2])) $ok[] = [(int) $m[0], (int) $m[1], (int) $m[2]];
+    }
+    return $ok;
+}
+
 function etiqueta_texto(string $e): string { return $e === 'ia' ? 'Generado por IA' : 'Real'; }
 
 /** Token de cada archivo del banco (archivo => token): el navegador pide media.php?t=<token>, nunca el nombre del archivo. */

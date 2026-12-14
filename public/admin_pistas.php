@@ -1,6 +1,6 @@
 <?php
-// Pistas (solo administrador): el texto que explica qué delata cada imagen generada con IA y, si se quiere, el círculo
-// que marca la zona. Se muestran en el reporte del participante, al terminar la prueba.
+// Pistas (solo administrador): el texto que explica qué delata cada imagen generada con IA y, si se quiere, los círculos
+// que marcan las zonas. Se muestran en el reporte del participante, al terminar la prueba.
 require __DIR__ . '/inc/layout.php';
 require __DIR__ . '/inc/db.php';
 require __DIR__ . '/inc/admin.php';
@@ -12,7 +12,7 @@ const PISTA_MAX = 200;
 admin_requerir();
 $pdo = db();
 $disponible = true;
-foreach (['pista' => 'TEXT', 'marca_x' => 'SMALLINT', 'marca_y' => 'SMALLINT', 'marca_r' => 'SMALLINT'] as $col => $def) {
+foreach (['pista' => 'TEXT', 'marca_x' => 'SMALLINT', 'marca_y' => 'SMALLINT', 'marca_r' => 'SMALLINT', 'marcas' => 'TEXT'] as $col => $def) {
     $disponible = columna_disponible($pdo, 'items', $col, $def) && $disponible;
 }
 
@@ -21,16 +21,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($disponible && csrf_valido()) {
         $entero = fn($v, int $min, int $max): ?int => is_numeric($v) ? min($max, max($min, (int) $v)) : null;
         try {
-            $st = $pdo->prepare("UPDATE items SET pista = ?, marca_x = ?, marca_y = ?, marca_r = ? WHERE id = ? AND tipo = 'imagen' AND etiqueta = 'ia'");
+            $st = $pdo->prepare("UPDATE items SET pista = ?, marca_x = ?, marca_y = ?, marca_r = ?, marcas = ? WHERE id = ? AND tipo = 'imagen' AND etiqueta = 'ia'");
             foreach ((array) ($_POST['pista'] ?? []) as $id => $texto) {
                 if (!preg_match('//u', (string) $texto)) continue;   // texto mal codificado: no se toca lo guardado
                 $texto = trim((string) preg_replace('/\s+/u', ' ', (string) $texto));
                 preg_match('/^.{0,' . PISTA_MAX . '}/su', $texto, $m);
                 $texto = $m[0] ?? '';
-                $x = $entero($_POST['x'][$id] ?? null, 0, 100); $y = $entero($_POST['y'][$id] ?? null, 0, 100); $r = $entero($_POST['r'][$id] ?? null, 3, 40);
-                if ($texto === '' || $x === null || $y === null) { $x = $y = $r = null; }   // el círculo necesita texto y posición
-                elseif ($r === null) { $r = 10; }
-                $st->execute([$texto === '' ? null : $texto, $x, $y, $r, (int) $id]);
+                $marcas = [];
+                if ($texto !== '') {                                   // los círculos necesitan texto
+                    foreach ((array) ($_POST['c'][$id] ?? []) as $c) {
+                        $x = $entero($c['x'] ?? null, 0, 100); $y = $entero($c['y'] ?? null, 0, 100);
+                        if ($x === null || $y === null) continue;
+                        $marcas[] = [$x, $y, $entero($c['r'] ?? null, 3, 40) ?? 10];
+                        if (count($marcas) === MARCAS_MAX) break;
+                    }
+                }
+                [$x, $y, $r] = $marcas[0] ?? [null, null, null];      // el primero se guarda también en las columnas antiguas
+                $st->execute([$texto === '' ? null : $texto, $x, $y, $r, $marcas ? json_encode($marcas) : null, (int) $id]);
             }
             $msg = ['success', 'Pistas guardadas.'];
         } catch (Throwable $ex) {
@@ -42,14 +49,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Location: admin_pistas.php'); exit;
 }
 $aviso = $_SESSION['pistas_flash'] ?? null; unset($_SESSION['pistas_flash']);
-$items = $disponible ? $pdo->query("SELECT id, codigo, archivo, pista, marca_x, marca_y, marca_r FROM items
+$items = $disponible ? $pdo->query("SELECT id, codigo, archivo, pista, marca_x, marca_y, marca_r, marcas FROM items
                                     WHERE tipo = 'imagen' AND etiqueta = 'ia' AND activo ORDER BY codigo")->fetchAll() : [];
 $con_pista = count(array_filter($items, fn($i) => trim((string) $i['pista']) !== ''));
 
 cabecera('Pistas de las imágenes'); ?>
 <h1 class="h3">Pistas de las imágenes generadas con IA</h1>
 <p><a href="admin.php">← Volver al panel</a></p>
-<p>Escribe solo señales que de verdad se vean en la imagen. Si no hay ninguna, déjala vacía: el reporte ya lo explica. Para marcar la zona, haz clic sobre la imagen.</p>
+<p>Escribe solo señales que de verdad se vean en la imagen. Si no hay ninguna, déjala vacía: el reporte ya lo explica. Para marcar zonas, haz clic sobre la imagen: cada clic añade un círculo (hasta <?= MARCAS_MAX ?> por imagen).</p>
 <?php if ($aviso): ?><div class="alert alert-<?= e($aviso[0]) ?>" role="status"><?= e($aviso[1]) ?></div><?php endif; ?>
 <?php if (!$disponible): ?><div class="alert alert-warning" role="alert">Faltan columnas en la base (ver sql/cargar_pistas.sql).</div>
 <?php elseif (!$items): ?><p class="text-muted">No hay imágenes de IA activas.</p>
@@ -58,22 +65,26 @@ cabecera('Pistas de las imágenes'); ?>
 <form method="post">
   <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
   <div class="revision-grid">
-  <?php foreach ($items as $i): $id = (int) $i['id']; $marcada = $i['marca_x'] !== null && $i['marca_y'] !== null; ?>
+  <?php foreach ($items as $i): $id = (int) $i['id']; ?>
     <article class="revision pista-editor">
       <h2 class="h6"><?= e($i['codigo']) ?></h2>
       <div class="img-marcada" style="cursor:crosshair">
         <img src="<?= e(ruta_item($i['archivo'])) ?>" alt="Imagen <?= e($i['codigo']) ?>" loading="lazy">
-        <span class="marca" aria-hidden="true"<?= $marcada ? '' : ' hidden' ?> style="left:<?= (int) $i['marca_x'] ?>%;top:<?= (int) $i['marca_y'] ?>%;width:<?= 2 * (int) ($i['marca_r'] ?: 10) ?>%"></span>
+        <?php foreach (marcas_item($i) as [$mx, $my, $mr]): ?><span class="marca" aria-hidden="true" style="left:<?= $mx ?>%;top:<?= $my ?>%;width:<?= 2 * $mr ?>%"></span><?php endforeach; ?>
       </div>
       <label class="form-label mt-2" for="p<?= $id ?>">Pista</label>
       <textarea class="form-control" id="p<?= $id ?>" name="pista[<?= $id ?>]" rows="3" maxlength="<?= PISTA_MAX ?>"><?= e((string) $i['pista']) ?></textarea>
-      <div class="row g-2 mt-1">
-        <?php foreach (['x' => ['Horizontal %', 'marca_x', 0, 100], 'y' => ['Vertical %', 'marca_y', 0, 100], 'r' => ['Radio %', 'marca_r', 3, 40]] as $k => [$nom, $col, $min, $max]): ?>
-          <div class="col-4"><label class="form-label small mb-0" for="<?= $k . $id ?>"><?= $nom ?></label>
-            <input class="form-control form-control-sm" type="number" id="<?= $k . $id ?>" name="<?= $k ?>[<?= $id ?>]" data-campo="<?= $k ?>" min="<?= $min ?>" max="<?= $max ?>" value="<?= $i[$col] === null ? '' : (int) $i[$col] ?>"></div>
-        <?php endforeach; ?>
+      <div class="lista-circulos" data-id="<?= $id ?>">
+      <?php foreach (marcas_item($i) as $n => $m): ?>
+        <div class="row g-2 mt-1 align-items-end circulo">
+          <?php foreach (['x' => ['Horizontal %', 0, 100], 'y' => ['Vertical %', 0, 100], 'r' => ['Radio %', 3, 40]] as $k => [$nom, $min, $max]): $pos = ['x' => 0, 'y' => 1, 'r' => 2][$k]; ?>
+            <label class="col-3 form-label small mb-0"><?= $nom ?><input class="form-control form-control-sm" type="number" name="c[<?= $id ?>][<?= $n ?>][<?= $k ?>]" data-campo="<?= $k ?>" min="<?= $min ?>" max="<?= $max ?>" value="<?= $m[$pos] ?>"></label>
+          <?php endforeach; ?>
+          <div class="col-3"><button class="btn btn-sm btn-outline-dark w-100" type="button" data-quitar>Quitar</button></div>
+        </div>
+      <?php endforeach; ?>
       </div>
-      <button class="btn btn-sm btn-outline-dark mt-2" type="button" data-quitar>Quitar el círculo</button>
+      <button class="btn btn-sm btn-outline-dark mt-2" type="button" data-agregar>Añadir círculo</button>
     </article>
   <?php endforeach; ?>
   </div>
@@ -81,22 +92,54 @@ cabecera('Pistas de las imágenes'); ?>
 </form>
 <script>
 document.querySelectorAll('.pista-editor').forEach(function (a) {
-  var img = a.querySelector('img'), marca = a.querySelector('.marca');
-  var c = function (k) { return a.querySelector('[data-campo=' + k + ']'); };
+  var caja = a.querySelector('.img-marcada'), img = caja.querySelector('img');
+  var lista = a.querySelector('.lista-circulos'), agregar = a.querySelector('[data-agregar]');
+  var id = lista.dataset.id, maximo = <?= MARCAS_MAX ?>, serie = lista.children.length;
+
+  // La imagen se redibuja a partir de las filas: así círculos y números nunca se desajustan.
   function pintar() {
-    var x = c('x').value, y = c('y').value;
-    marca.hidden = x === '' || y === '';
-    marca.style.left = x + '%'; marca.style.top = y + '%'; marca.style.width = 2 * (c('r').value || 10) + '%';
+    caja.querySelectorAll('.marca').forEach(function (m) { m.remove(); });
+    lista.querySelectorAll('.circulo').forEach(function (f) {
+      var v = function (k) { return f.querySelector('[data-campo=' + k + ']').value; };
+      if (v('x') === '' || v('y') === '') { return; }
+      var m = document.createElement('span');
+      m.className = 'marca'; m.setAttribute('aria-hidden', 'true');
+      m.style.left = v('x') + '%'; m.style.top = v('y') + '%'; m.style.width = 2 * (v('r') || 10) + '%';
+      caja.appendChild(m);
+    });
+    agregar.disabled = lista.children.length >= maximo;
   }
+
+  function nuevo(x, y) {
+    if (lista.children.length >= maximo) { return; }
+    var n = serie++, f = document.createElement('div');
+    f.className = 'row g-2 mt-1 align-items-end circulo';
+    [['x', 'Horizontal %', 0, 100, x], ['y', 'Vertical %', 0, 100, y], ['r', 'Radio %', 3, 40, 10]].forEach(function (d) {
+      var l = document.createElement('label'), i = document.createElement('input');
+      l.className = 'col-3 form-label small mb-0'; l.textContent = d[1];
+      i.className = 'form-control form-control-sm'; i.type = 'number';
+      i.name = 'c[' + id + '][' + n + '][' + d[0] + ']'; i.dataset.campo = d[0];
+      i.min = d[2]; i.max = d[3]; i.value = d[4];
+      l.appendChild(i); f.appendChild(l);
+    });
+    var col = document.createElement('div'), b = document.createElement('button');
+    col.className = 'col-3'; b.type = 'button'; b.className = 'btn btn-sm btn-outline-dark w-100';
+    b.textContent = 'Quitar'; b.setAttribute('data-quitar', '');
+    col.appendChild(b); f.appendChild(col); lista.appendChild(f);
+    pintar();
+  }
+
   img.addEventListener('click', function (ev) {
     var b = img.getBoundingClientRect();
-    c('x').value = Math.round((ev.clientX - b.left) / b.width * 100);
-    c('y').value = Math.round((ev.clientY - b.top) / b.height * 100);
-    if (!c('r').value) { c('r').value = 10; }
-    pintar();
+    nuevo(Math.round((ev.clientX - b.left) / b.width * 100), Math.round((ev.clientY - b.top) / b.height * 100));
   });
-  a.querySelectorAll('input').forEach(function (i) { i.addEventListener('input', pintar); });
-  a.querySelector('[data-quitar]').addEventListener('click', function () { c('x').value = c('y').value = c('r').value = ''; pintar(); });
+  agregar.addEventListener('click', function () { nuevo(50, 50); });
+  lista.addEventListener('input', pintar);
+  lista.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-quitar]');
+    if (b) { b.closest('.circulo').remove(); pintar(); }
+  });
+  pintar();
 });
 </script>
 <?php endif;
