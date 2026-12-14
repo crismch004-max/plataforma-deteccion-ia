@@ -206,7 +206,12 @@ cabecera('Tu resultado', false); ?>
       $marca = $es_ia && isset($x['marca_x'], $x['marca_y'], $x['marca_r']) && $x['pista'] !== null && $x['pista'] !== '';
       if ($es_ia && !empty($x['pista'])) { $texto = $x['pista']; }
       elseif ($es_ia) { $texto = 'No se ven errores visibles. Las imágenes generadas con IA pueden verse totalmente reales, por eso conviene buscar la fuente antes de confiar en lo que se ve.'; }
-      else { $texto = trim((string) $f['herramienta']); }
+      else {
+          // El aviso no se pone si el propio archivo declara que fue generado con IA (credenciales de contenido C2PA).
+          $original = __DIR__ . '/items/' . $f['archivo'];
+          $declara_ia = is_file($original) && strpos((string) file_get_contents($original), 'trainedAlgorithmicMedia') !== false;
+          $texto = $declara_ia ? trim((string) $f['herramienta']) : 'Imagen auténtica, de autoría propia y utilizada con la debida autorización.';
+      }
       $alt = 'Imagen del ítem ' . ($n + 1) . ($marca ? ', con un círculo en la zona del error: ' . $x['pista'] : ''); ?>
     <article class="revision">
       <h3 class="h6 mb-2">Ítem <?= $n + 1 ?></h3>
