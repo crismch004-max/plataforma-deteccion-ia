@@ -78,7 +78,7 @@ try {
     $r = resumen($filas, $total_items);
     // Las evaluaciones terminadas y el cambio entre evaluaciones necesitan todos los intentos.
     $completo = resumen($todas, $total_items);
-    foreach (['completos', 'evaluaciones', 'cambio_eval'] as $k) { $r[$k] = $completo[$k]; }
+    foreach (['completos', 'evaluaciones'] as $k) { $r[$k] = $completo[$k]; }
     $banco = resumen_banco($pdo);
 } catch (Throwable $ex) {
     error_log($ex->getMessage());
@@ -139,12 +139,14 @@ cabecera('Panel del investigador'); ?>
 
 <h2 class="h4 mt-4">Aciertos por tipo de contenido</h2>
 <?php tabla_aciertos('Porcentaje de aciertos según el tipo de contenido', 'Tipo', array_combine(array_map(fn($t) => $t === 'imagen' ? 'Imágenes' : 'Audios', array_keys($r['tipo'])), array_values($r['tipo']))); ?>
-<?php tabla_aciertos('Porcentaje de aciertos según tipo y categoría', 'Tipo y categoría', $r['categoria']); ?>
-
 <h2 class="h4 mt-4">Sensibilidad y especificidad</h2>
 <p>Sensibilidad: aciertos al detectar contenido generado por IA. Especificidad: aciertos al reconocer contenido real.</p>
 <?php tabla_aciertos('Aciertos según lo que el contenido realmente era', 'Contenido real', array_combine(
     array_map(fn($k) => ($k === 'ia' ? 'Generado por IA (sensibilidad)' : 'Real (especificidad)'), array_keys($r['etiqueta'])), array_values($r['etiqueta']))); ?>
+
+<h2 class="h4 mt-4">Calibración de la confianza del grupo</h2>
+<?php tabla_aciertos('Porcentaje de aciertos según el nivel de confianza', 'Confianza', array_combine(
+    ['1 · Nada seguro', '2 · Poco seguro', '3 · Medianamente seguro', '4 · Bastante seguro', '5 · Totalmente seguro'], array_values($r['confianza']))); ?>
 
 <h2 class="h4 mt-4">Dificultad de cada ítem</h2>
 <p>El índice de dificultad es la proporción de aciertos: cuanto más bajo, más difícil fue el ítem. Ordenados del más difícil al más fácil.</p>
@@ -157,11 +159,12 @@ cabecera('Panel del investigador'); ?>
   <?php endforeach; ?>
   </tbody></table></div>
 
-<?php panel_fase4($filas, $todas, $total_items); ?>
+<?php panel_utilidad_modelo($todas); ?>
 
-<h2 class="h4 mt-4">Calibración de la confianza del grupo</h2>
-<?php tabla_aciertos('Porcentaje de aciertos según el nivel de confianza', 'Confianza', array_combine(
-    ['1 · Nada seguro', '2 · Poco seguro', '3 · Medianamente seguro', '4 · Bastante seguro', '5 · Totalmente seguro'], array_values($r['confianza']))); ?>
+<details class="mt-4">
+  <summary class="h5">Datos de apoyo: distinción, tiempos, comportamiento y perfil</summary>
+
+<?php panel_distincion($filas); ?>
 
 <h2 class="h4 mt-4">Tiempos de respuesta</h2>
 <p>
@@ -181,13 +184,6 @@ cabecera('Panel del investigador'); ?>
 <h2 class="h4 mt-4">Aciertos por grupo de edad</h2>
 <?php tabla_aciertos('Porcentaje de aciertos según el grupo de edad', 'Grupo de edad', $r['edad']); ?>
 
-<h2 class="h4 mt-4">Cambio entre evaluaciones</h2>
-<?php if ($r['cambio_eval']): $c = $r['cambio_eval']; $d = $c['ultima'] - $c['primera']; ?>
-<p>Entre las <strong><?= $c['n'] ?></strong> persona<?= $c['n'] === 1 ? '' : 's' ?> que terminaron al menos dos evaluaciones, el promedio de aciertos pasó de
-  <strong><?= number_format($c['primera'], 1, ',', '') ?> %</strong> en la primera a <strong><?= number_format($c['ultima'], 1, ',', '') ?> %</strong> en la última
-  (<?= ($d >= 0 ? '+' : '−') . number_format(abs($d), 1, ',', '') ?> puntos). Es un cambio de desempeño observado, sin grupo de control: no prueba que la retroalimentación sea la causa.</p>
-<?php else: ?><p class="nota-ejemplo">Aún no hay personas con dos evaluaciones terminadas.</p><?php endif; ?>
-
 <h2 class="h4 mt-4">Comportamiento y perfil</h2>
 <?php if ($r['reprod']) { tabla_aciertos('Aciertos en audios según las veces que se reprodujo', 'Reproducciones', $r['reprod']); } ?>
 <?php if ($r['cambios']) { tabla_aciertos('Aciertos según si cambió de respuesta antes de confirmar', 'Cambios', $r['cambios']); } ?>
@@ -202,6 +198,8 @@ cabecera('Panel del investigador'); ?>
     <tr><th scope="row"><?= e(['movil' => 'Celular', 'tablet' => 'Tableta', 'computadora' => 'Computadora'][$d] ?? $d) ?></th><td><?= $n ?></td></tr>
   <?php endforeach; ?>
   </tbody></table></div>
+</details>
+
 <p class="nota-ejemplo">Con una muestra pequeña, estos porcentajes son descriptivos y no permiten generalizar.</p>
 <?php endif;
 pie();

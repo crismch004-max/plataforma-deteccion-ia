@@ -1,51 +1,9 @@
 <?php
-// Secciones de la fase 4 en el panel del investigador (usa barra() y tabla_aciertos() de admin.php).
+// Secciones del panel del investigador que usan barra() y tabla_aciertos() de admin.php.
 
-/**
- * $filas: conjunto que se está analizando (por defecto, el primer intento de cada persona).
- * $todas: todos los intentos (para la utilidad y la consistencia, que se calculan sobre el primero).
- */
-function panel_fase4(array $filas, array $todas, int $total_items): void {
-    $primeros = primer_intento($todas);
-    $sub = []; $etq = ['ia' => [0, 0], 'real' => [0, 0]];
-    $bloques = [];
-    foreach ($filas as $f) {
-        $a = (int) $f['acierto'];
-        sumar($sub, $f['tipo'] === 'audio' ? 'Voces' : (['rostro' => 'Rostros', 'otro' => 'Otras imágenes'][$f['subtipo'] ?? ''] ?? 'Imágenes sin subtipo'), $a);
-        $etq[$f['etiqueta']][0] += $a; $etq[$f['etiqueta']][1]++;
-        if ($f['orden'] !== null) sumar($bloques, (int) ceil((int) $f['orden'] / 5), $a);
-    }
-    ksort($sub); ksort($bloques);
-    $d = d_prima($etq['ia'][0], $etq['ia'][1], $etq['real'][0], $etq['real'][1]);
+/** Utilidad percibida (la primera respuesta de cada persona) y estado del modelo de riesgo. $todas: todos los intentos. */
+function panel_utilidad_modelo(array $todas): void {
     $num = fn(?float $x, int $dec = 2): string => $x === null ? '—' : number_format($x, $dec, ',', '.'); ?>
-
-<h2 class="h4 mt-4">Capacidad de distinción (d′)</h2>
-<p>Separa la capacidad de la tendencia a responder siempre lo mismo. d′ = 0 equivale a adivinar. Criterio c negativo: se tiende a decir «IA»; positivo: a decir «real».</p>
-<?php if ($d): ?><p>d′ del grupo: <strong><?= $num($d['d']) ?></strong> · criterio c: <strong><?= $num($d['c']) ?></strong>. <?= e(str_replace(['Tendiste', 'mostraste'], ['El grupo tendió', 'mostró'], texto_tendencia($d['c']))) ?></p><?php endif; ?>
-
-<h2 class="h4 mt-4">Aciertos por subtipo</h2>
-<?php tabla_aciertos('Porcentaje de aciertos según el subtipo de contenido', 'Subtipo', $sub); ?>
-
-<h2 class="h4 mt-4">Precisión de la medición y justificación de los ítems</h2>
-<p>Margen de error de un porcentaje según cuántos ítems lo forman (caso más desfavorable, p = 0,5).</p>
-<div class="table-responsive"><table class="table calib align-middle">
-  <caption>Error estándar y margen del 95 %</caption>
-  <thead><tr><th scope="col">Ítems</th><th scope="col">Error estándar</th><th scope="col">Margen 95 %</th><th scope="col">Diferencia mínima entre dos pruebas</th></tr></thead>
-  <tbody>
-  <?php foreach ([5, 10, 20, 30, 40] as $n): $ee = 100 * sqrt(0.25 / $n); ?>
-    <tr<?= $n === $total_items ? ' class="table-active"' : '' ?>><th scope="row"><?= $n ?></th><td><?= $num($ee, 1) ?> puntos</td><td>± <?= $num(1.96 * $ee, 0) ?></td><td><?= $num(umbral_cambio($n, $n), 0) ?> puntos</td></tr>
-  <?php endforeach; ?>
-  </tbody></table></div>
-<?php $c = consistencia_mitades($primeros, $total_items); ?>
-<p>Consistencia entre mitades (ítems impares y pares, con corrección de Spearman-Brown):
-<?php if ($c['n'] >= 10 && $c['sb'] !== null): ?>
-  <strong><?= $num($c['sb']) ?></strong> con <?= $c['n'] ?> evaluaciones completas. Es exploratoria, porque cada persona recibe ítems distintos.
-<?php else: ?>se calcula a partir de 10 evaluaciones completas (ahora hay <?= $c['n'] ?>).<?php endif; ?></p>
-<?php if ($bloques) {
-    $orden = [];
-    foreach ($bloques as $k => $v) $orden['Ítems ' . (($k - 1) * 5 + 1) . ' a ' . ($k * 5)] = $v;
-    tabla_aciertos('Aciertos según la posición del ítem en la prueba (para ver el efecto de la fatiga)', 'Posición', $orden);
-} ?>
 
 <h2 class="h4 mt-4">Utilidad percibida de la retroalimentación</h2>
 <?php
@@ -70,4 +28,24 @@ function panel_fase4(array $filas, array $todas, int $total_items): void {
 <?php else: ?>
 <p class="nota-ejemplo">Sin modelo activo: el reporte no muestra nivel de riesgo. Se activa al entrenarlo con datos reales (al menos 20 personas y AUC de 0,60 o más); ver herramientas/modelo/LEEME.md.</p>
 <?php endif;
+}
+
+/** Capacidad de distinción (d′) y aciertos por subtipo: datos de apoyo para la discusión. */
+function panel_distincion(array $filas): void {
+    $sub = []; $etq = ['ia' => [0, 0], 'real' => [0, 0]];
+    foreach ($filas as $f) {
+        $a = (int) $f['acierto'];
+        sumar($sub, $f['tipo'] === 'audio' ? 'Voces' : (['rostro' => 'Rostros', 'otro' => 'Otras imágenes'][$f['subtipo'] ?? ''] ?? 'Imágenes sin subtipo'), $a);
+        $etq[$f['etiqueta']][0] += $a; $etq[$f['etiqueta']][1]++;
+    }
+    ksort($sub);
+    $d = d_prima($etq['ia'][0], $etq['ia'][1], $etq['real'][0], $etq['real'][1]);
+    $num = fn(?float $x, int $dec = 2): string => $x === null ? '—' : number_format($x, $dec, ',', '.'); ?>
+
+<h2 class="h4 mt-4">Capacidad de distinción (d′)</h2>
+<p>Separa la capacidad de la tendencia a responder siempre lo mismo. d′ = 0 equivale a adivinar. Criterio c negativo: se tiende a decir «IA»; positivo: a decir «real».</p>
+<?php if ($d): ?><p>d′ del grupo: <strong><?= $num($d['d']) ?></strong> · criterio c: <strong><?= $num($d['c']) ?></strong>. <?= e(str_replace(['Tendiste', 'mostraste'], ['El grupo tendió', 'mostró'], texto_tendencia($d['c']))) ?></p><?php endif; ?>
+
+<h2 class="h4 mt-4">Aciertos por subtipo</h2>
+<?php tabla_aciertos('Porcentaje de aciertos según el subtipo de contenido', 'Subtipo', $sub);
 }
