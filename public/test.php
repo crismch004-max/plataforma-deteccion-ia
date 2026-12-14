@@ -156,6 +156,13 @@ if (empty($item)): ?>
     var t0 = performance.now();
     var reproducciones = 0, cambios = 0, eleccion = '';
 
+    // El cronómetro empieza cuando la imagen se ve o el audio puede sonar, para no contar la descarga.
+    var medio = document.querySelector('.item-media img, .item-media audio'), tConf = null;
+    function empezarReloj() { if (eleccion === '' && tConf === null) { t0 = performance.now(); } }
+    if (medio && !(medio.tagName === 'IMG' ? medio.complete : medio.readyState >= 3)) {
+      medio.addEventListener(medio.tagName === 'IMG' ? 'load' : 'canplay', empezarReloj, { once: true });
+    }
+
     // Reproducciones del audio (cada evento play).
     var audio = document.querySelector('audio');
     if (audio) { audio.addEventListener('play', function () { reproducciones++; }); }
@@ -169,7 +176,6 @@ if (empty($item)): ?>
     });
 
     // Tiempo hasta elegir la confianza (se actualiza si la cambia; queda la última elección).
-    var tConf = null;
     document.querySelectorAll('input[name=confianza]').forEach(function (c) {
       c.addEventListener('change', function () { tConf = Math.round(performance.now() - t0); });
     });

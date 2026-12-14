@@ -19,8 +19,13 @@ try {
     $pdo = db();
     if ($tipo === 'items') {
         $nombre = 'items';
-        $cols = ['codigo', 'tipo', 'categoria', 'etiqueta', 'herramienta', 'archivo'];
-        $filas = $pdo->query('SELECT codigo, tipo, categoria, etiqueta, herramienta, archivo FROM items ORDER BY tipo, codigo')->fetchAll();
+        $cols = ['codigo', 'tipo', 'categoria', 'subtipo', 'etiqueta', 'herramienta', 'detalle', 'verificado', 'c2pa_detectado', 'archivo'];
+        try {
+            $filas = $pdo->query('SELECT codigo, tipo, categoria, subtipo, etiqueta, herramienta, detalle, verificado::int AS verificado, c2pa_detectado::int AS c2pa_detectado, archivo FROM items ORDER BY tipo, codigo')->fetchAll();
+        } catch (PDOException $ex) {   // base sin las columnas de procedencia: se exporta lo básico
+            $cols = ['codigo', 'tipo', 'categoria', 'etiqueta', 'herramienta', 'archivo'];
+            $filas = $pdo->query('SELECT codigo, tipo, categoria, etiqueta, herramienta, archivo FROM items ORDER BY tipo, codigo')->fetchAll();
+        }
     } else {
         $nombre = 'respuestas';
         $cols = COLUMNAS_DATASET;

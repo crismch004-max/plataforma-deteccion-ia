@@ -352,6 +352,9 @@ function an_problemas(array $filas, string $tipo): array {
             if ($v && $a['fondo'] > max($v) * 1.2) {
                 $avisa('fondo', true, 'revisar', 'El silencio de fondo es total, más limpio que en cualquiera de ' . $grupo[$o] . '.', 'Reemplazarlo por una grabación con algo de ruido ambiente natural.');
             }
+            if (($a['canales'] ?? 'Mono') !== 'Mono' || ($a['muestreo'] ?? 44100) !== 44100) {
+                $avisa('canales', false, 'revisar', 'No es mono a 44,1 kHz (' . $a['canales'] . ', ' . an_num($a['muestreo'], 0) . ' Hz), a diferencia de los audios nuevos.', '«Ajustar» lo convierte y conserva el original.', 1.0);
+            }
             $v = $otro($e_, 'codec');
             if ($v && !in_array($a['codec'], $v, true)) {
                 $avisa('codec', true, 'detalle', 'Está en formato ' . $a['codec'] . ', que no usa ninguno de ' . $grupo[$o] . '.', '«Ajustar» lo convierte a MP3.', 1.0);

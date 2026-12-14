@@ -6,6 +6,7 @@ require __DIR__ . '/inc/db.php';
 require __DIR__ . '/inc/auth.php';
 require __DIR__ . '/inc/admin.php';
 require __DIR__ . '/inc/audios_ia.php';
+require __DIR__ . '/inc/metadatos.php';
 
 function media_error(int $codigo): void {
     http_response_code($codigo);
@@ -46,7 +47,7 @@ if ($item['id']) {
         $bd->execute([$item['id']]);
         $copia = $bd->fetch();
     } catch (Throwable $ex) { error_log('media.php (copia en Neon): ' . $ex->getMessage()); $copia = false; }
-    if ($copia) { aia_enviar_bytes(aia_leer_lob($copia['datos']), $copia['mime']); }
+    if ($copia) { aia_enviar_bytes(quitar_metadatos(aia_leer_lob($copia['datos'])), $copia['mime']); }
 }
 
 $base = realpath(__DIR__ . '/items');
@@ -70,34 +71,4 @@ if (!preg_match($validos, $mime)) {
              'mp3' => 'audio/mpeg', 'wav' => 'audio/wav', 'ogg' => 'audio/ogg', 'm4a' => 'audio/mp4'][$ext] ?? 'application/octet-stream';
 }
 
-$tam = filesize($ruta);
-$ini = 0; $fin = $tam - 1; $parcial = false;
-if (isset($_SERVER['HTTP_RANGE'])) {   // Safari y los reproductores de audio piden el archivo por tramos
-    if (!preg_match('/^bytes=(\d*)-(\d*)$/', trim($_SERVER['HTTP_RANGE']), $m) || ($m[1] === '' && $m[2] === '')) {
-        header('Content-Range: bytes */' . $tam); media_error(416);
-    }
-    if ($m[1] === '') { $ini = max(0, $tam - (int) $m[2]); }
-    else { $ini = (int) $m[1]; if ($m[2] !== '') { $fin = min($fin, (int) $m[2]); } }
-    if ($ini > $fin || $ini >= $tam) { header('Content-Range: bytes */' . $tam); media_error(416); }
-    $parcial = true;
-}
-
-while (ob_get_level() > 0) { ob_end_clean(); }
-http_response_code($parcial ? 206 : 200);
-header('Content-Type: ' . $mime);
-header('Accept-Ranges: bytes');
-header('Content-Length: ' . ($fin - $ini + 1));
-if ($parcial) { header('Content-Range: bytes ' . $ini . '-' . $fin . '/' . $tam); }
-header('Cache-Control: private, max-age=86400');
-header('X-Content-Type-Options: nosniff');
-header('Content-Disposition: inline');
-
-$f = fopen($ruta, 'rb');
-fseek($f, $ini);
-$resta = $fin - $ini + 1;
-while ($resta > 0 && !feof($f)) {
-    $trozo = fread($f, min(65536, $resta));
-    if ($trozo === false || $trozo === '') { break; }
-    echo $trozo; $resta -= strlen($trozo);
-}
-fclose($f);
+aia_enviar_bytes(quitar_metadatos((string) file_get_contents($ruta)), $mime);   // atiende también los tramos (Range) que pide Safari

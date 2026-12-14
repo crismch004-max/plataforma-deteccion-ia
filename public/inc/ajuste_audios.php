@@ -44,12 +44,16 @@ function aj_fuente(PDO $pdo, array $item, ?float $objetivo, ?float $limite): arr
             'max' => (int) min($tope, $guardado['max'] ?? ($limite ?? $tope))];
 }
 
+/** ¿Está en un formato distinto del que usa el banco (mono, 44,1 kHz)? */
+function aj_otro_formato(array $an): bool { return ($an['canales'] ?? 'Mono') !== 'Mono' || ($an['muestreo'] ?? 44100) !== 44100; }
+
 /** Lo que se cambiaría con los valores propuestos, sin llamar a FFmpeg (el texto exacto sale al preparar el audio). */
 function aj_previsto(array $f): array {
     $c = [];
     if ($f['max'] < $f['tope']) $c[] = 'Recorta a ' . $f['max'] . ' s como máximo';
     if ($f['db']) $c[] = ($f['db'] > 0 ? 'Sube' : 'Baja') . ' el volumen ' . abs($f['db']) . ' dB';
     if ($f['an']['codec'] !== 'MP3') $c[] = 'Convierte de ' . $f['an']['codec'] . ' a MP3';
+    if (aj_otro_formato($f['an'])) $c[] = 'Convierte a mono 44,1 kHz';
     return $c;
 }
 
@@ -109,6 +113,7 @@ function aj_procesar(string $original, array $an, float $db, float $max): array 
             $cambios[] = ($db > 0 ? 'Sube' : 'Baja') . ' el volumen ' . an_num(abs($db), 0) . ' dB';
         }
         if (($an['codec'] ?? '') !== 'MP3') $cambios[] = 'Convierte de ' . ($an['codec'] ?? '?') . ' a MP3';
+        if (aj_otro_formato($an)) $cambios[] = 'Convierte a mono 44,1 kHz';
         $args = ['-i', $ent, '-map', '0:a:0', '-map_metadata', '-1'];
         if ($filtros) { $args[] = '-af'; $args[] = implode(',', $filtros); }
         ed_ffmpeg(array_merge($args, ['-ac', '1', '-ar', '44100', '-c:a', 'libmp3lame', '-b:a', '128k', '-f', 'mp3', $sal]));
