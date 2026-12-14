@@ -21,6 +21,13 @@ if (!empty($_COOKIE['admin_sid'])) {
     $autorizado = admin_ok();
     if (session_status() === PHP_SESSION_ACTIVE) { session_write_close(); }
     session_name('PHPSESSID');   // admin_sesion() cambió el nombre de la sesión; se restablece para la de participantes
+    if (!$autorizado) {
+        // PHP conserva el identificador de la sesión anterior: sin esto buscaría al participante con el de administrador,
+        // no lo encontraría (imágenes y audios rechazados) y además le reemplazaría la cookie, cerrando su sesión.
+        $propia = (string) ($_COOKIE['PHPSESSID'] ?? '');
+        if (!preg_match('/^[A-Za-z0-9,-]{22,128}$/', $propia)) { media_error(403); }
+        session_id($propia);
+    }
 }
 if (!$autorizado) { iniciar_sesion(); $autorizado = usuario_actual() !== null; }
 if (session_status() === PHP_SESSION_ACTIVE) { session_write_close(); }

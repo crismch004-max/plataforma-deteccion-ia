@@ -42,7 +42,15 @@ function tokens_items(): array {
     if ($mapa === null) {
         $mapa = [];
         try {
-            foreach (db()->query('SELECT archivo, token FROM items')->fetchAll() as $f) { $mapa[$f['archivo']] = $f['token']; }
+            $pdo = db();
+            foreach ($pdo->query('SELECT archivo, token FROM items')->fetchAll() as $f) {
+                if (!$f['token']) {   // un ítem sin token se pediría por su ruta directa, que el servidor bloquea
+                    $pdo->prepare("UPDATE items SET token = ? WHERE archivo = ? AND (token IS NULL OR token = '')")->execute([bin2hex(random_bytes(16)), $f['archivo']]);
+                    $st = $pdo->prepare('SELECT token FROM items WHERE archivo = ?'); $st->execute([$f['archivo']]);
+                    $f['token'] = $st->fetchColumn();
+                }
+                $mapa[$f['archivo']] = $f['token'];
+            }
         } catch (Throwable $ex) {
             error_log('tokens_items: ' . $ex->getMessage());   // sin token se usa la ruta directa de siempre
         }
