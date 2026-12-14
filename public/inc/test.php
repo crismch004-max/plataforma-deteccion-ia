@@ -9,6 +9,7 @@ function instrucciones_test(): void {
   <ul class="lista-ok my-4">
     <li><?= icono('lista', 18) ?> <span>Son <strong>20 ítems seguidos</strong>: 10 imágenes y 10 audios, mezclados. Toma de 10 a 15 minutos.</span></li>
     <li><?= icono('mic', 18) ?> <span>Usa <strong>audífonos o parlantes</strong> y busca un lugar sin ruido.</span></li>
+    <li><?= icono('ojo', 18) ?> <span>La mitad de la prueba son audios. <strong>Si no puedes escucharlos</strong>, avisa al equipo investigador antes de empezar.</span></li>
     <li><?= icono('ok', 18) ?> <span>En cada uno decide si es <strong>real o generado con IA</strong> e indica qué tan seguro estás, del 1 al 5.</span></li>
     <li><?= icono('ojo', 18) ?> <span>Responde con tu propio criterio, sin buscar en otras páginas. No se puede volver atrás.</span></li>
     <li><?= icono('reloj', 18) ?> <span>Las respuestas correctas se muestran al final. Si sales, tu avance queda guardado.</span></li>

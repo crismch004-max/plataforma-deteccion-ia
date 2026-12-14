@@ -1,6 +1,6 @@
 <?php
 // Vista de verificación de ítems cargados (solo para el equipo).
-// Requiere la variable de entorno ADMIN_KEY en Render y abrir: /items.php?k=TU_CLAVE
+// Requiere haber entrado al panel (admin.php) con la clave de administrador.
 require __DIR__ . '/inc/layout.php';
 require __DIR__ . '/inc/db.php';
 require __DIR__ . '/inc/banco.php';
@@ -8,17 +8,13 @@ require __DIR__ . '/inc/test.php';
 require __DIR__ . '/inc/admin.php';
 require __DIR__ . '/inc/panel.php';
 
-$clave = getenv('ADMIN_KEY');
-$con_clave = $clave && hash_equals($clave, $_GET['k'] ?? '');
-if (!$con_clave && !admin_ok()) {
+if (!admin_ok()) {
     http_response_code(403);
     cabecera('Acceso restringido'); ?>
     <h1 class="h3">Acceso restringido</h1>
-    <p>Esta página es solo para el equipo investigador.</p>
+    <p>Esta página es solo para el equipo investigador. <a href="admin.php">Entrar al panel</a></p>
     <?php pie(); exit;
 }
-
-if ($con_clave && !admin_ok()) { $_SESSION['admin'] = true; }   // las vistas previas se piden a media.php, que exige sesión
 
 $err = '';
 $sync = null;
@@ -40,8 +36,7 @@ $ver_tipo = ($_GET['tipo'] ?? '') === 'audio' ? 'audio' : 'imagen';
 $ver_etq = ($_GET['origen'] ?? '') === 'real' ? 'real' : 'ia';
 $cuantos = fn(string $tipo, ?string $etq = null): int => count(array_filter($items, fn($i) => $i['tipo'] === $tipo && ($etq === null || $i['etiqueta'] === $etq)));
 $lista = array_values(array_filter($items, fn($i) => $i['tipo'] === $ver_tipo && $i['etiqueta'] === $ver_etq));
-$extra = $con_clave ? ['k' => $_GET['k']] : [];
-$enlace = fn(string $tipo, string $etq): string => 'items.php?' . http_build_query($extra + ['tipo' => $tipo, 'origen' => $etq]);
+$enlace = fn(string $tipo, string $etq): string => 'items.php?' . http_build_query(['tipo' => $tipo, 'origen' => $etq]);
 $nombres_tipo = ['imagen' => 'Imágenes', 'audio' => 'Audios'];
 $nombres_etq = ['ia' => 'Generados con IA', 'real' => 'Reales (sin IA)'];
 cabecera('Ítems cargados'); ?>

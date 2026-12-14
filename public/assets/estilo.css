@@ -355,8 +355,8 @@ a.indice-fila:hover .ico { color: var(--principal); transform: translateX(4px); 
 .op-txt strong { font-size: 1.08rem; }
 .op-txt small { color: var(--tenue); font-size: .88rem; }
 .op-radio { width: 1.3rem; height: 1.3rem; border: 1px solid var(--borde-fuerte); flex: none; }
-.opcion input[value="real"] + label { --op: var(--real); }
-.opcion input[value="ia"] + label { --op: var(--ia); }
+.opcion input[value="real"] + label { --op: var(--real-texto); }   /* variante oscura: texto blanco con contraste suficiente */
+.opcion input[value="ia"] + label { --op: var(--ia-texto); }
 .opcion input + label { background: var(--op); border-color: var(--op); }
 .opcion input + label .op-txt, .opcion input + label .op-txt strong, .opcion input + label .op-txt small, .opcion input + label .op-ico { color: #fff; }
 .opcion input + label .op-txt strong { font-size: 1.2rem; }

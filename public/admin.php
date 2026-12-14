@@ -15,10 +15,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'La sesión expiró. Intenta de nuevo.';
     } elseif ($accion === 'entrar') {
         $clave = getenv('ADMIN_KEY');
+        $pdo_acceso = null; $espera = 0;
+        try { $pdo_acceso = db(); $espera = admin_bloqueo_restante($pdo_acceso); }
+        catch (Throwable $ex) { $pdo_acceso = null; error_log('bloqueo admin: ' . $ex->getMessage()); }   // sin base queda la pausa
         if (!$clave) { $error = 'El acceso de administrador no está configurado en el servidor.'; }
+        elseif ($espera > 0) { $error = 'Demasiados intentos fallidos. Intenta de nuevo en ' . (int) ceil($espera / 60) . ' min.'; }
         elseif (hash_equals($clave, (string) ($_POST['clave'] ?? ''))) {
+            if ($pdo_acceso) { admin_intento_correcto($pdo_acceso); }
             session_regenerate_id(true); $_SESSION['admin'] = true; header('Location: admin.php'); exit;
-        } else { usleep(800000); $error = 'Clave incorrecta.'; }      // pausa para frenar intentos repetidos
+        } else {
+            if ($pdo_acceso) { admin_intento_fallido($pdo_acceso); }
+            usleep(800000); $error = 'Clave incorrecta.';             // pausa para frenar intentos repetidos
+        }
     } elseif ($accion === 'salir') {
         $_SESSION = []; session_destroy(); header('Location: admin.php'); exit;
     }
@@ -97,7 +105,9 @@ cabecera('Panel del investigador'); ?>
   tarjeta_panel('grafico', 'Análisis técnico', 'Comparar audios e imágenes para detectar pistas involuntarias.',
       [['Abrir análisis', 'admin_analisis.php', false]]);
   tarjeta_panel('lista', 'Participantes', 'Marcar las cuentas de prueba para que no cuenten en los resultados.',
-      [['Ver participantes', 'admin_participantes.php', false]]); ?>
+      [['Ver participantes', 'admin_participantes.php', false]]);
+  tarjeta_panel('ia', 'Pistas', 'Explicar qué delata cada imagen generada con IA.',
+      [['Editar pistas', 'admin_pistas.php', false]]); ?>
   </div>
 </section>
 

@@ -1,3 +1,0 @@
-.env
-*.log
-public/inc/config.local.php
