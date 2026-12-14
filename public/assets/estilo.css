@@ -262,12 +262,6 @@ fieldset .form-check:has(input:focus-visible) { outline: 3px solid var(--princip
 /* Solo se anima la opacidad: casi no consume recursos */
 .capa-ia { animation: comparar 8s ease-in-out infinite; }
 @keyframes comparar { 0%, 38% { opacity: 0; } 50%, 88% { opacity: 1; } 100% { opacity: 0; } }
-.comparador-pausa:checked ~ .comparador-marco .capa-ia { animation-play-state: paused; }
-.comparador figcaption { margin-top: .6rem; font-size: .85rem; color: var(--tenue); text-align: center; }
-.comparador-boton { display: inline-flex; align-items: center; min-height: 44px; color: var(--principal); font-weight: 600; text-decoration: underline; text-underline-offset: .25em; cursor: pointer; }
-.comparador-boton .txt-seguir, .comparador-pausa:checked ~ figcaption .comparador-boton .txt-pausar { display: none; }
-.comparador-pausa:checked ~ figcaption .comparador-boton .txt-seguir { display: inline; }
-.comparador-pausa:focus-visible ~ figcaption .comparador-boton { outline: 3px solid var(--principal); outline-offset: 2px; }
 
 .consiste { display: grid; grid-template-columns: repeat(3, 1fr); list-style: none; padding: 0; margin: 4rem 0 0; border-top: 1px solid var(--borde-fuerte); }
 .consiste li { padding: 1.5rem 2rem 0 0; }
@@ -335,7 +329,6 @@ a.indice-fila:hover .ico { color: var(--principal); transform: translateX(4px); 
   .comparador-ventana { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; aspect-ratio: auto; background: none; }
   .comparador-capa { position: relative; aspect-ratio: 1; overflow: hidden; }
   .capa-ia { animation: none; }
-  .comparador-boton { display: none; }
 }
 
 /* ===== Test ===== */
@@ -480,8 +473,28 @@ a.indice-fila:hover .ico { color: var(--principal); transform: translateX(4px); 
 .modal-consent-cuerpo:focus-visible { outline: 3px solid var(--principal); outline-offset: -3px; }
 .modal-consent-pie { padding: 1rem 1.5rem 1.25rem; border-top: 1px solid var(--borde); background: var(--superficie2); }
 body:has(dialog[open]) { overflow: hidden; }
-.acceso-admin { position: fixed; left: 1rem; bottom: 1rem; background: var(--fondo); }
-@media (max-width: 800px) { .acceso-admin { position: static; margin-top: 1rem; } }
+/* Inicio de sesión: formulario a la izquierda, video ilustrativo a la derecha */
+.acceso { display: grid; grid-template-columns: 1.15fr 1fr; gap: 1.5rem; max-width: 940px; margin: 0 auto; align-items: stretch; }
+.acceso-form, .acceso-visual { background: var(--superficie); border: 1px solid var(--borde); box-shadow: var(--sombra); padding: 2.25rem; }
+.acceso-datos { list-style: none; margin: 1.25rem 0 0; padding: .5rem 0 0; border-top: 1px solid var(--borde); }
+.acceso-datos li { display: flex; gap: .7rem; padding: .35rem 0; font-size: .95rem; color: var(--tenue); }
+.acceso-datos .ico { color: var(--principal); margin-top: .25rem; }
+.acceso-visual { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: #E6ECF6; }
+.acceso-visual h2 { margin-bottom: .35rem; }
+.video-marco { position: relative; width: 100%; max-width: 260px; aspect-ratio: 9 / 16; overflow: hidden; border: 1px solid var(--borde); background: var(--superficie); }
+.video-marco iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; pointer-events: none; opacity: 0; transition: opacity .4s; }
+.video-marco.reproduciendo iframe { opacity: 1; }
+/* Alternativa fija: se ve mientras carga el video, o siempre si no puede reproducirse */
+.video-alterno { display: grid; grid-template-rows: 1fr 1fr; gap: 4px; height: 100%; }
+.video-alterno div { position: relative; min-height: 0; }
+.video-alterno img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.video-credito { font-size: .82rem; color: var(--tenue); margin: .75rem 0 0; max-width: 17rem; }
+.acceso-admin { max-width: 940px; margin: 1rem auto 0; }
+@media (max-width: 767.98px) {
+  .acceso { grid-template-columns: 1fr; }
+  .acceso-form, .acceso-visual { padding: 1.25rem; }
+  .video-marco { max-width: 220px; }
+}
 
 /* ===== Panel del investigador ===== */
 .seccion { font-size: 1.7rem; margin: 2.25rem 0 .2rem; padding-top: 1.25rem; border-top: 1px solid var(--borde-fuerte); }

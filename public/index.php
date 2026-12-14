@@ -42,14 +42,13 @@ $terminada = !$a_medias && $ultima; ?>
       <h1>¿Puedes distinguir <em class="palabra-real">lo real</em> de lo generado con <em class="palabra-ia">inteligencia artificial</em>?</h1>
       <p class="lead-p">Descubre qué tan bien reconoces imágenes y audios creados con IA y qué tan seguro estás de tus respuestas. Al final recibes tu resultado con la respuesta correcta de cada ítem.</p>
       <div class="portada-botones">
-        <a class="btn btn-primary btn-comenzar" href="login.php">Comenzar el test <?= icono('flecha', 20) ?></a>
+        <a class="btn btn-primary btn-comenzar" href="login.php">Iniciar sesión para comenzar <?= icono('flecha', 20) ?></a>
         <a class="enlace-flecha" href="crear-cuenta.php">Crear una cuenta</a>
       </div>
       <p class="aparte">10 a 15 minutos · Anónimo y voluntario · Solo para mayores de edad</p>
     </div>
 
     <figure class="comparador">
-      <input type="checkbox" id="pausa-comparador" class="comparador-pausa visually-hidden">
       <div class="comparador-marco pelicula">
         <div class="comparador-ventana">
           <div class="comparador-capa">
@@ -63,7 +62,6 @@ $terminada = !$a_medias && $ultima; ?>
         </div>
         <span class="pelicula-marca" aria-hidden="true">▸ 14A</span>
       </div>
-      <figcaption><label for="pausa-comparador" class="comparador-boton"><span class="txt-pausar">Pausar animación</span><span class="txt-seguir">Seguir animación</span></label> · Ejemplos de libre uso. No forman parte de la prueba.</figcaption>
     </figure>
   </div>
 

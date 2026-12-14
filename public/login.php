@@ -32,9 +32,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 cabecera('Iniciar sesión', false); ?>
-<div class="tarjeta-centro" style="max-width:480px">
-  <h1 class="h2">Iniciar sesión</h1>
-  <p class="nota-ejemplo">Entra con tu cuenta para realizar una evaluación y consultar tus resultados anteriores.</p>
+<div class="acceso">
+  <section class="acceso-form" aria-labelledby="titulo-acceso">
+    <p class="rotulo">Acceso de participantes</p>
+    <h1 class="h2" id="titulo-acceso">Iniciar sesión</h1>
+    <p class="nota-ejemplo">Entra con tu cuenta para realizar una evaluación y consultar tus resultados anteriores.</p>
   <?php if ($aviso): ?><div class="alert alert-success" role="status"><?= e($aviso) ?></div><?php endif; ?>
   <?php if (!empty($errores['general'])): ?><div class="alert alert-danger" role="alert"><?= e($errores['general']) ?></div><?php endif; ?>
   <form method="post" novalidate id="form-login">
@@ -54,8 +56,27 @@ cabecera('Iniciar sesión', false); ?>
     </div>
     <button class="btn btn-primary w-100" type="submit">Entrar <?= icono('flecha', 18) ?></button>
   </form>
-  <p class="text-center mt-4 mb-0">¿Aún no tienes cuenta? <a href="crear-cuenta.php">Crear una cuenta</a></p>
+  <p class="text-center mt-3">¿Aún no tienes cuenta? <a href="crear-cuenta.php">Crear una cuenta</a></p>
+    <ul class="acceso-datos">
+      <li><?= icono('lista', 18) ?> <span>20 ítems entre imágenes y audios, de 10 a 15 minutos.</span></li>
+      <li><?= icono('usuario', 18) ?> <span>Anónimo: no se pide tu nombre ni tu correo.</span></li>
+      <li><?= icono('reloj', 18) ?> <span>Si sales a mitad de la prueba, tu avance queda guardado.</span></li>
+    </ul>
+  </section>
+
+  <aside class="acceso-visual" aria-labelledby="titulo-visual">
+    <h2 class="h4" id="titulo-visual">¿<span class="palabra-real">Real</span> o <span class="palabra-ia">generado con IA</span>?</h2>
+    <p class="nota-ejemplo">A simple vista no siempre es fácil distinguirlo.</p>
+    <div class="video-marco" data-video="ICJB_ZOwSio">
+      <div class="video-alterno" aria-hidden="true">
+        <div><img src="assets/portada/real.webp" width="640" height="640" alt=""><span class="comparador-rotulo rotulo-real">Real</span></div>
+        <div><img src="assets/portada/ia.webp" width="640" height="640" alt=""><span class="comparador-rotulo rotulo-ia">Con IA</span></div>
+      </div>
+    </div>
+    <p class="video-credito">Video ilustrativo de Cerebro Digital en YouTube, sin sonido. No forma parte de la prueba.</p>
+  </aside>
 </div>
-<a class="btn btn-outline-dark btn-sm acceso-admin" href="admin.php"><?= icono('usuario', 16) ?> Entrar como admin</a>
+<p class="acceso-admin"><a class="btn btn-outline-dark btn-sm" href="admin.php"><?= icono('usuario', 16) ?> Entrar como admin</a></p>
 <script src="assets/auth.js?v=<?= (int) @filemtime(__DIR__ . '/assets/auth.js') ?>" defer></script>
+<script src="assets/video-acceso.js?v=<?= (int) @filemtime(__DIR__ . '/assets/video-acceso.js') ?>" defer></script>
 <?php pie();
