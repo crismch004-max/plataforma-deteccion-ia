@@ -2,3 +2,5 @@
 *.log
 public/inc/config.local.php
 herramientas/salida_audio/
+herramientas/salida_modelo/
+herramientas/salida_modelo_simulado.csv

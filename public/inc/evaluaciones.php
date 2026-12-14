@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/banco.php';
+require_once __DIR__ . '/estadistica.php';
 
-const UMBRAL_CAMBIO = 5.0;
 const ZONA_HORARIA = 'America/Guayaquil';
 
 function fecha_local(string $ts): DateTimeImmutable {
@@ -80,7 +80,7 @@ function evaluacion_de_usuario(PDO $pdo, int $id, int $usuario_id): ?array {
 
 function respuestas_evaluacion(PDO $pdo, int $evaluacion_id): array {
     $st = $pdo->prepare('SELECT r.item_id, r.respuesta, r.acierto, r.confianza, r.tiempo_ms, i.tipo, i.categoria, i.etiqueta,
-                                i.codigo, i.archivo, i.herramienta, i.pista
+                                i.codigo, i.archivo, i.herramienta, i.pista, i.subtipo
                          FROM respuestas r JOIN items i ON i.id = r.item_id
                          WHERE r.evaluacion_id = ? ORDER BY r.id');
     $st->execute([$evaluacion_id]);
@@ -88,10 +88,12 @@ function respuestas_evaluacion(PDO $pdo, int $evaluacion_id): array {
 }
 
 function metricas(array $filas): array {
-    $c = ['total' => [0, 0], 'imagen' => [0, 0], 'audio' => [0, 0], 'ia' => [0, 0], 'real' => [0, 0], 'alta' => [0, 0]];
+    $c = ['total' => [0, 0], 'imagen' => [0, 0], 'audio' => [0, 0], 'ia' => [0, 0], 'real' => [0, 0], 'rostro' => [0, 0], 'otro' => [0, 0], 'alta' => [0, 0]];
     foreach ($filas as $f) {
         $ok = $f['acierto'] ? 1 : 0;
         foreach (['total', $f['tipo'], $f['etiqueta']] as $k) { $c[$k][0] += $ok; $c[$k][1]++; }
+        $sub = $f['tipo'] === 'imagen' ? ($f['subtipo'] ?? '') : '';
+        if ($sub === 'rostro' || $sub === 'otro') { $c[$sub][0] += $ok; $c[$sub][1]++; }
         if ((int) $f['confianza'] >= 4) { $c['alta'][0] += $ok; $c['alta'][1]++; }
     }
     $m = [];
@@ -100,14 +102,16 @@ function metricas(array $filas): array {
     return $m;
 }
 
-function estado_cambio(float $delta, float $umbral = UMBRAL_CAMBIO): string {
+/** Sin umbral explícito se usa el de dos pruebas de 20 ítems (unos 31 puntos). */
+function estado_cambio(float $delta, ?float $umbral = null): string {
+    $umbral ??= umbral_cambio();
     if ($delta >= $umbral) return 'mejoro';
     if ($delta <= -$umbral) return 'empeoro';
     return 'igual';
 }
 
 function etiqueta_cambio(string $estado): string {
-    return ['mejoro' => 'Mejoró', 'empeoro' => 'Empeoró', 'igual' => 'Se mantuvo'][$estado];
+    return ['mejoro' => 'Mejoró', 'empeoro' => 'Empeoró', 'igual' => 'Sin cambio claro'][$estado];
 }
 
 function icono_cambio(string $estado): string {
@@ -124,6 +128,8 @@ function comparar_metricas(array $a, array $b): array {
         'total' => 'Aciertos totales',
         'imagen' => 'Imágenes',
         'audio' => 'Audios',
+        'rostro' => 'Imágenes de rostros',
+        'otro' => 'Otras imágenes',
         'ia' => 'Reconocer contenido generado con IA',
         'real' => 'Reconocer contenido real',
     ];
@@ -132,11 +138,11 @@ function comparar_metricas(array $a, array $b): array {
         if (!$a[$k]['n'] || !$b[$k]['n']) continue;
         $delta = $b[$k]['pct'] - $a[$k]['pct'];
         $filas[] = ['clave' => $k, 'nombre' => $nombre, 'antes' => $a[$k]['pct'], 'despues' => $b[$k]['pct'],
-                    'delta' => $delta, 'estado' => estado_cambio($delta), 'texto' => texto_delta($delta)];
+                    'delta' => $delta, 'estado' => estado_cambio($delta, umbral_cambio($a[$k]['n'], $b[$k]['n'])), 'texto' => texto_delta($delta)];
     }
     $d = $a['sobreconfianza'] - $b['sobreconfianza'];
     $filas[] = ['clave' => 'sobre', 'nombre' => 'Muy seguro y equivocado (veces)', 'antes' => $a['sobreconfianza'],
-                'despues' => $b['sobreconfianza'], 'delta' => $d, 'estado' => estado_cambio($d, 1),
+                'despues' => $b['sobreconfianza'], 'delta' => $d, 'estado' => estado_cambio($d, umbral_cambio($a['total']['n'], $b['total']['n']) * $b['total']['n'] / 100),
                 'texto' => ($b['sobreconfianza'] - $a['sobreconfianza'] > 0 ? '+' : ($b['sobreconfianza'] - $a['sobreconfianza'] < 0 ? '−' : '')) . abs($b['sobreconfianza'] - $a['sobreconfianza']),
                 'cuenta' => true];
     return $filas;
@@ -165,6 +171,10 @@ function puntos_a_trabajar(array $m): array {
     }
     uasort($out, fn($x, $y) => $x[0] <=> $y[0]);
     $lista = array_column($out, 1);
+    // Recomendación según el tipo de imagen en que más falló.
+    $consejos = ['rostro' => 'En rostros, revisa dientes, orejas, pelo, reflejos de los ojos y el borde con el fondo.',
+                 'otro' => 'En escenas y objetos, revisa textos, manos, sombras, reflejos y detalles que se repiten o se funden.'];
+    foreach ($consejos as $k => $c) { if (($m[$k]['n'] ?? 0) && $m[$k]['pct'] < 60) $lista[] = $c; }
     if ($m['sobreconfianza'] > 0) {
         $lista[] = 'Desconfiar de la primera impresión: estuviste muy seguro y te equivocaste ' . $m['sobreconfianza'] . ($m['sobreconfianza'] === 1 ? ' vez.' : ' veces.');
     }

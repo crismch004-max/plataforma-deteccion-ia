@@ -3,6 +3,7 @@ require __DIR__ . '/inc/layout.php';
 require __DIR__ . '/inc/db.php';
 require __DIR__ . '/inc/test.php';
 require __DIR__ . '/inc/evaluaciones.php';
+require __DIR__ . '/inc/analitica.php';
 
 $u = requerir_login();
 $todas = [];
@@ -20,6 +21,20 @@ try {
 }
 // La retroalimentación solo se muestra cuando terminó todo el test.
 if (!$ev) { header('Location: ' . ($pedida ? 'historial.php' : 'test.php')); exit; }
+
+// Utilidad percibida: una respuesta por evaluación.
+$con_utilidad = false;
+try { $con_utilidad = hay_utilidad($pdo); } catch (Throwable $ex) { error_log($ex->getMessage()); }
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $valor = filter_var($_POST['utilidad'] ?? '', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 5]]);
+    if ($con_utilidad && $valor !== false && csrf_valido()) {
+        $pdo->prepare('UPDATE evaluaciones SET utilidad = ? WHERE id = ? AND usuario_id = ? AND utilidad IS NULL')
+            ->execute([$valor, (int) $ev['id'], $u['id']]);
+    }
+    header('Location: resultado.php?id=' . (int) $ev['id'] . '#utilidad'); exit;
+}
+// Después de una respuesta recién creada la columna, la fila leída antes aún no la trae.
+$utilidad = $ev['utilidad'] ?? null;
 $total = count($filas);
 $anterior = null;
 foreach ($todas as $cand) { if ((int) $cand['num'] === (int) $ev['num'] - 1) { $anterior = $cand; } }
@@ -55,6 +70,18 @@ if ($alta_n > 0 && $baja_n > 0) {
 } elseif ($alta_n === 0) { $lectura = 'Casi siempre respondiste con dudas o con poca seguridad.'; }
 else { $lectura = 'Casi siempre respondiste con mucha seguridad.'; }
 $pct_total = $total ? (int) round($aciertos / $total * 100) : 0;
+
+// d′, desglose por subtipo, puntaje esperado y nivel de riesgo. Si algo falla, el reporte básico se muestra igual.
+$m = metricas($filas);
+$dp = d_prima($m['ia']['ok'], $m['ia']['n'], $m['real']['ok'], $m['real']['n']);
+$esperado = $riesgo = null;
+try {
+    $datos = dataset($pdo, true);
+    $propias = array_values(array_filter($datos, fn($f) => (int) $f['evaluacion_id'] === (int) $ev['id']));
+    $otros = primer_intento(array_values(array_filter($datos, fn($f) => empty($f['es_prueba']))));
+    $esperado = puntaje_esperado($otros, $propias, (string) $u['codigo']);
+    if ($modelo = modelo_riesgo()) { $riesgo = nivel_riesgo($modelo, $propias); }
+} catch (Throwable $ex) { error_log($ex->getMessage()); }
 $pt = function (int $ok, int $n): int { return $n ? (int) round($ok / $n * 100) : 0; };
 cabecera('Tu resultado', false); ?>
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-3">
@@ -96,6 +123,32 @@ cabecera('Tu resultado', false); ?>
     <div class="gran"><?= $sobreconfianza ?><span> <?= $sobreconfianza === 1 ? 'vez' : 'veces' ?></span></div>
     <p class="mb-0 small"><?= $alta_n > 0 ? 'Entre las ' . $alta_n . ' respuesta' . ($alta_n === 1 ? '' : 's') . ' en que estuviste bastante o totalmente seguro.' : 'No respondiste con mucha seguridad.' ?></p>
   </div></div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-<?= $riesgo ? '4' : '6' ?>"><div class="tarjeta h-100">
+    <p class="tarjeta-titulo">Capacidad para distinguir</p>
+    <?php if ($dp): ?><div class="gran"><?= number_format($dp['d'], 1, ',', '') ?><span> d′</span></div>
+    <p class="small mb-1">0 equivale a adivinar; cuanto más alto, mejor separas lo real de lo generado. <?= e(texto_tendencia($dp['c'])) ?></p><?php endif; ?>
+    <p class="small mb-0">Contenido de IA detectado: <strong><?= $m['ia']['ok'] ?>/<?= $m['ia']['n'] ?></strong> · Contenido real reconocido: <strong><?= $m['real']['ok'] ?>/<?= $m['real']['n'] ?></strong></p>
+  </div></div>
+  <div class="col-lg-<?= $riesgo ? '4' : '6' ?>"><div class="tarjeta h-100">
+    <p class="tarjeta-titulo">Dónde fallas más</p>
+    <?php // Sin subtipo registrado en las imágenes, se muestran juntas.
+    $partes = ($m['rostro']['n'] + $m['otro']['n']) ? ['rostro' => 'Rostros', 'otro' => 'Otras imágenes'] : ['imagen' => 'Imágenes'];
+    foreach ($partes + ['audio' => 'Voces'] as $k => $nom): if (!$m[$k]['n']) continue; ?>
+      <div class="d-flex justify-content-between small"><span><?= $nom ?></span><strong><?= $m[$k]['ok'] ?>/<?= $m[$k]['n'] ?></strong></div>
+      <div class="calib-barra mb-2" aria-hidden="true"><span style="width:<?= $m[$k]['pct'] ?>%"></span></div>
+    <?php endforeach; ?>
+    <?php if ($esperado): ?><p class="small mb-0">En <?= $esperado['items'] ?> de estos ítems acertaste <strong><?= $esperado['aciertos'] ?></strong>; según lo que acertaron otras personas, lo esperado era <strong><?= number_format($esperado['esperado'], 1, ',', '') ?></strong>.</p><?php endif; ?>
+  </div></div>
+  <?php if ($riesgo): ?>
+  <div class="col-lg-4"><div class="tarjeta h-100 <?= $riesgo['nivel'] === 'alto' ? 'tarjeta-alerta' : '' ?>">
+    <p class="tarjeta-titulo">Nivel de riesgo estimado</p>
+    <div class="gran"><?= ['bajo' => 'Bajo', 'medio' => 'Medio', 'alto' => 'Alto'][$riesgo['nivel']] ?></div>
+    <p class="small mb-0">Un modelo entrenado con las respuestas de este estudio estima un <?= (int) round($riesgo['error'] * 100) ?> % de probabilidad de equivocarte en contenidos como estos, según cómo respondiste. El nivel te compara con los demás participantes. Es una estimación exploratoria, no un diagnóstico.</p>
+  </div></div>
+  <?php endif; ?>
 </div>
 
 <div class="row g-3 mb-4">
@@ -168,6 +221,26 @@ cabecera('Tu resultado', false); ?>
   </div>
   <p class="nota-ejemplo mt-3 mb-0">En los audios no se muestran pistas: las señales de una voz generada no son lo bastante confiables. Si una voz te pide dinero o datos, confirma llamando al número de siempre.</p>
 </div>
+<?php if ($con_utilidad): ?>
+<div class="tarjeta mb-3" id="utilidad">
+  <p class="tarjeta-titulo">Una última pregunta</p>
+  <?php if ($utilidad === null): ?>
+  <form method="post" action="resultado.php?id=<?= (int) $ev['id'] ?>">
+    <?= csrf_campo() ?>
+    <fieldset><legend class="pregunta">¿La retroalimentación te ayudó a reconocer señales de contenido manipulado?</legend>
+      <div class="num-opciones">
+      <?php foreach (['Nada', 'Poco', 'Medianamente', 'Bastante', 'Mucho'] as $k => $t): $v = $k + 1; ?>
+        <input class="visually-hidden" type="radio" name="utilidad" id="u<?= $v ?>" value="<?= $v ?>" required>
+        <label for="u<?= $v ?>"><span aria-hidden="true"><?= $v ?></span><span class="visually-hidden"><?= $v ?> · <?= $t ?></span></label>
+      <?php endforeach; ?>
+      </div>
+      <div class="extremos" aria-hidden="true"><span>Nada</span><span>Mucho</span></div>
+    </fieldset>
+    <button class="btn btn-primary mt-3" type="submit">Enviar</button>
+  </form>
+  <?php else: ?><p class="mb-0" role="status">Gracias, tu valoración quedó registrada (<?= (int) $utilidad ?> de 5).</p><?php endif; ?>
+</div>
+<?php endif; ?>
 <div class="text-center mt-4">
   <p>¡Gracias por participar!</p>
   <div class="d-flex flex-wrap justify-content-center gap-2">

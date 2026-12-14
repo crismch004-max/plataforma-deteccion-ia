@@ -28,7 +28,7 @@ try {
         }
     } else {
         $nombre = 'respuestas';
-        $cols = COLUMNAS_DATASET;
+        $cols = COLUMNAS_DATASET;          // sin los participantes de prueba
         $filas = dataset($pdo);
     }
 } catch (Throwable $ex) {

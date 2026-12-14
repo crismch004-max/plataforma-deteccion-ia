@@ -5,6 +5,7 @@ require __DIR__ . '/inc/db.php';
 require __DIR__ . '/inc/admin.php';
 require __DIR__ . '/inc/analitica.php';
 require __DIR__ . '/inc/panel.php';
+require __DIR__ . '/inc/panel_fase4.php';
 
 admin_sesion();
 $error = '';
@@ -58,12 +59,18 @@ function tabla_aciertos(string $caption, string $columna, array $datos): void { 
     </tbody></table></div>
 <?php }
 
-$error_db = ''; $r = null; $banco = [];
+$error_db = ''; $r = null; $banco = []; $todas = []; $filas = [];
+$intentos_todos = ($_GET['intentos'] ?? '') === 'todos';   // por defecto, solo el primer intento de cada persona
 try {
     $pdo = db();
     require_once __DIR__ . '/inc/banco.php';
     $total_items = items_por_test();
-    $r = resumen(dataset($pdo), $total_items);
+    $todas = dataset($pdo);
+    $filas = $intentos_todos ? $todas : primer_intento($todas);
+    $r = resumen($filas, $total_items);
+    // Las evaluaciones terminadas y el cambio entre evaluaciones necesitan todos los intentos.
+    $completo = resumen($todas, $total_items);
+    foreach (['completos', 'evaluaciones', 'cambio_eval'] as $k) { $r[$k] = $completo[$k]; }
     $banco = resumen_banco($pdo);
 } catch (Throwable $ex) {
     error_log($ex->getMessage());
@@ -88,7 +95,9 @@ cabecera('Panel del investigador'); ?>
   <?php tarjeta_panel('ojo', 'Ítems', 'Ver la lista completa del banco con sus archivos.',
       [['Ver ítems', 'items.php', false]]);
   tarjeta_panel('grafico', 'Análisis técnico', 'Comparar audios e imágenes para detectar pistas involuntarias.',
-      [['Abrir análisis', 'admin_analisis.php', false]]); ?>
+      [['Abrir análisis', 'admin_analisis.php', false]]);
+  tarjeta_panel('lista', 'Participantes', 'Marcar las cuentas de prueba para que no cuenten en los resultados.',
+      [['Ver participantes', 'admin_participantes.php', false]]); ?>
   </div>
 </section>
 
@@ -116,7 +125,7 @@ cabecera('Panel del investigador'); ?>
   <div class="col-sm-6 col-lg-3"><div class="tarjeta-dato"><div class="valor"><?= pct_a($r['ok'], $r['respuestas']) ?> %</div>Acierto global</div></div>
   <div class="col-sm-6 col-lg-3"><div class="tarjeta-dato"><div class="valor"><?= $r['seguro_n'] ? pct_a($r['seguro_mal'], $r['seguro_n']) . ' %' : '—' ?></div>Errores con confianza 4 o 5</div></div>
 </div>
-<p class="nota-ejemplo">Los datos incluyen a todos los participantes registrados, también a quienes no terminaron. Si hay participantes de prueba, bórralos antes de la recolección real.</p>
+<p class="nota-ejemplo">No se cuentan los <a href="admin_participantes.php">participantes de prueba</a>. <?php if ($intentos_todos): ?>Aciertos y tablas con <strong>todos los intentos</strong>. <a href="admin.php">Ver solo el primero</a>.<?php else: ?>Aciertos y tablas solo con el <strong>primer intento</strong> de cada persona, porque después ya conoce respuestas. <a href="admin.php?intentos=todos">Ver todos los intentos</a>.<?php endif; ?></p>
 
 <h2 class="h4 mt-4">Aciertos por tipo de contenido</h2>
 <?php tabla_aciertos('Porcentaje de aciertos según el tipo de contenido', 'Tipo', array_combine(array_map(fn($t) => $t === 'imagen' ? 'Imágenes' : 'Audios', array_keys($r['tipo'])), array_values($r['tipo']))); ?>
@@ -137,6 +146,8 @@ cabecera('Panel del investigador'); ?>
     <tr><th scope="row"><?= e($cod) ?></th><td><?= $it['tipo'] === 'imagen' ? 'Imagen' : 'Audio' ?> · <?= e($it['categoria']) ?></td><td><?= e($nombres_etq[$it['etiqueta']] ?? $it['etiqueta']) ?></td><td><?= $it['n'] ?></td><td><?= barra(pct_a($it['ok'], $it['n'])) ?></td></tr>
   <?php endforeach; ?>
   </tbody></table></div>
+
+<?php panel_fase4($filas, $todas, $total_items); ?>
 
 <h2 class="h4 mt-4">Calibración de la confianza del grupo</h2>
 <?php tabla_aciertos('Porcentaje de aciertos según el nivel de confianza', 'Confianza', array_combine(

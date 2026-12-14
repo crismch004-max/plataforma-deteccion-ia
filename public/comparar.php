@@ -34,7 +34,7 @@ $pendientes = puntos_a_trabajar($mB);
 $veredicto = [
     'mejoro' => 'Mejoraste tu desempeño',
     'empeoro' => 'Tu desempeño bajó',
-    'igual' => 'Mantuviste tu desempeño',
+    'igual' => 'Sin cambio claro en tu desempeño',
 ][$est];
 
 function fila_item(array $par): void {
@@ -74,7 +74,7 @@ cabecera('Comparar evaluaciones', false); ?>
   <span class="progreso-ico"><?= icono(icono_cambio($est), 24) ?></span>
   <div class="flex-grow-1">
     <strong class="fs-5"><?= e($veredicto) ?>: <?= e(texto_delta($delta)) ?></strong>
-    <span class="d-block small">De <?= (int) $a['aciertos'] ?>/<?= (int) $a['total'] ?> aciertos (<?= $mA['total']['pct'] ?> %) a <?= (int) $b['aciertos'] ?>/<?= (int) $b['total'] ?> (<?= $mB['total']['pct'] ?> %). Se considera un cambio real cuando varía <?= (int) UMBRAL_CAMBIO ?> puntos o más.</span>
+    <span class="d-block small">De <?= (int) $a['aciertos'] ?>/<?= (int) $a['total'] ?> aciertos (<?= $mA['total']['pct'] ?> %) a <?= (int) $b['aciertos'] ?>/<?= (int) $b['total'] ?> (<?= $mB['total']['pct'] ?> %). Con estas pruebas, solo una diferencia de <?= (int) ceil(umbral_cambio((int) $a['total'], (int) $b['total'])) ?> puntos o más se distingue del azar.</span>
   </div>
 </div>
 
@@ -110,7 +110,7 @@ cabecera('Comparar evaluaciones', false); ?>
     </ul>
   </div></div>
   <div class="col-lg-4"><div class="tarjeta h-100">
-    <p class="tarjeta-titulo"><?= icono('igual', 16) ?> Lo que se mantuvo</p>
+    <p class="tarjeta-titulo"><?= icono('igual', 16) ?> Sin cambio claro</p>
     <ul class="lista-ok lista-neutra">
       <?php foreach ($igual as $f): ?><li><?= icono('ok', 18) ?> <?= e($f['nombre']) ?>: <?= $f['despues'] ?><?= empty($f['cuenta']) ? ' %' : '' ?></li><?php endforeach; ?>
       <?php if (!$igual): ?><li class="text-muted">Todos los aspectos cambiaron.</li><?php endif; ?>
