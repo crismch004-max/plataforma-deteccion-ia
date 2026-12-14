@@ -529,3 +529,27 @@ body:has(dialog[open]) { overflow: hidden; }
 .menu-panel a { padding: .5rem 0; margin-bottom: -1px; color: var(--tenue); text-decoration: none; font-weight: 600; border-bottom: 3px solid transparent; }
 .menu-panel a:hover { color: var(--principal); }
 .menu-panel a[aria-current] { color: var(--principal); border-bottom-color: var(--principal); }
+
+/* Reporte: pestañas por tipo de contenido y revisión de un ítem a la vez */
+[role=tablist][hidden], [role=tabpanel][hidden], .pasos-item[hidden], .enlace-ver[hidden] { display: none !important; }
+.pestanas { display: flex; flex-wrap: wrap; gap: .25rem 1.75rem; border-bottom: 1px solid var(--borde-fuerte); margin-bottom: 1rem; }
+.pestanas button { background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; padding: .4rem 0; color: var(--tenue); font: inherit; font-weight: 600; }
+.pestanas button:hover, .pestanas button[aria-selected=true] { color: var(--principal); }
+.pestanas button[aria-selected=true] { border-bottom-color: var(--principal); }
+.pestanas button span { font-weight: 400; margin-left: .25rem; }
+.enlace-ver { background: none; border: 0; padding: .25rem .25rem; color: var(--principal); font: inherit; text-decoration: underline; }
+.selector-item { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: .35rem; max-width: 36rem; margin-bottom: 1rem; }
+.selector-item button { display: flex; flex-direction: column; align-items: center; padding: .25rem 0; line-height: 1.2; font: inherit; font-size: .85rem; border: 1px solid; }
+.selector-item button.ok { background: var(--exito-fondo); border-color: var(--exito); color: var(--exito-texto); }
+.selector-item button.mal { background: var(--error-fondo); border-color: var(--error); color: var(--error-texto); }
+.selector-item button[aria-selected=true] { outline: 3px solid var(--principal); outline-offset: 1px; }
+.pestanas button:focus-visible, .selector-item button:focus-visible, .enlace-ver:focus-visible { outline: 3px solid var(--principal); outline-offset: 3px; }
+.revision-item .img-marcada { max-width: 420px; margin: 0 auto; }
+.revision-item + .revision-item { border-top: 1px solid var(--borde-fuerte); padding-top: 1rem; margin-top: 1rem; }
+.revision-item[hidden] + .revision-item { border-top: 0; padding-top: 0; margin-top: 0; }
+@media (max-width: 575.98px) {
+  .tabla-resp > :not(caption) > * > * { padding: .35rem .15rem; font-size: .82rem; }
+  .tabla-resp th { letter-spacing: 0; font-size: .65rem; }
+  .tabla-resp .pildora { padding: .1rem .3rem; font-size: .65rem; letter-spacing: 0; }
+  .tabla-resp .enlace-ver { font-size: .82rem; padding: .25rem 0; }
+}
