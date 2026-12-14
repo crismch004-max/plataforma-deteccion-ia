@@ -157,7 +157,7 @@ cabecera('Tu resultado', false); ?>
       $alt = 'Imagen del ítem ' . ($n + 1) . ($marca ? ', con un círculo en la zona del error: ' . $x['pista'] : ''); ?>
     <article class="revision">
       <h3 class="h6 mb-2">Ítem <?= $n + 1 ?></h3>
-      <p class="mb-2"><span class="pildora"><?= $es_ia ? 'Generada con IA' : 'Real' ?></span> <span class="pildora <?= $f['acierto'] ? 'pildora-ok' : 'pildora-mal' ?>"><?= $f['acierto'] ? 'Acertaste' : 'Te equivocaste' ?></span></p>
+      <p class="mb-2"><span class="pildora <?= $es_ia ? 'pildora-ia' : 'pildora-real' ?>"><?= icono($es_ia ? 'ia' : 'camara', 14) ?> <?= $es_ia ? 'Generada con IA' : 'Real' ?></span> <span class="pildora <?= $f['acierto'] ? 'pildora-ok' : 'pildora-mal' ?>"><?= $f['acierto'] ? 'Acertaste' : 'Te equivocaste' ?></span></p>
       <div class="img-marcada">
         <img src="<?= e(miniatura($f['archivo'])) ?>" alt="<?= e($alt) ?>" loading="lazy" decoding="async">
         <?php if ($marca): ?><span class="marca" aria-hidden="true" style="left:<?= (int) $x['marca_x'] ?>%;top:<?= (int) $x['marca_y'] ?>%;width:<?= 2 * (int) $x['marca_r'] ?>%"></span><?php endif; ?>

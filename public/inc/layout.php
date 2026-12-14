@@ -55,11 +55,11 @@ function cabecera(string $titulo, bool $envolver = true, bool $menu = true): voi
         } catch (Throwable $ex) { error_log('menú: ' . $ex->getMessage()); }
     } ?>
 <!DOCTYPE html>
-<html lang="es" data-bs-theme="dark">
+<html lang="es" data-bs-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#120e0b">
+  <meta name="theme-color" content="#3B5B8C">
   <title><?= e($titulo) ?> · Detecta la IA</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -73,9 +73,9 @@ function cabecera(string $titulo, bool $envolver = true, bool $menu = true): voi
     <a href="index.php">
       <span class="logo" aria-hidden="true">
         <svg width="30" height="30" viewBox="0 0 30 30" focusable="false">
-          <path d="M15 2a13 13 0 0 0 0 26z" fill="#e9a23b"/>
-          <path d="M15 2a13 13 0 0 1 0 26z" fill="#c0402a"/>
-          <circle cx="15" cy="15" r="5" fill="#120e0b"/>
+          <path d="M15 2a13 13 0 0 0 0 26z" fill="#2E9E94"/>
+          <path d="M15 2a13 13 0 0 1 0 26z" fill="#7C6BC4"/>
+          <circle cx="15" cy="15" r="5" fill="#FAFBFD"/>
         </svg>
       </span>
       <span class="marca-nombre">Detecta <em>la IA</em></span>
