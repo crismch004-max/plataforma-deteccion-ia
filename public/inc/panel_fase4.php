@@ -1,5 +1,6 @@
 <?php
 // Secciones del panel del investigador que usan barra() y tabla_aciertos() de admin.php.
+require_once __DIR__ . '/panel_modelo.php';
 
 /** Utilidad percibida (la primera respuesta de cada persona) y estado del modelo de riesgo. $todas: todos los intentos. */
 function panel_utilidad_modelo(array $todas): void {
@@ -22,12 +23,7 @@ function panel_utilidad_modelo(array $todas): void {
   </tbody></table></div>
 <?php else: ?><p class="nota-ejemplo">Todavía nadie ha respondido esta pregunta.</p><?php endif; ?>
 
-<h2 class="h4 mt-4">Modelo de riesgo</h2>
-<?php $m = modelo_riesgo(); if ($m): ?>
-<p>Activo en los reportes. Entrenado el <?= e($m['fecha']) ?> con <?= (int) $m['n_respuestas'] ?> respuestas de <?= (int) $m['n_participantes'] ?> personas. AUC <?= $num($m['auc']) ?>, F1 <?= $num($m['f1']) ?>, exactitud <?= $num($m['exactitud']) ?> (validación por persona). Es exploratorio.</p>
-<?php else: ?>
-<p class="nota-ejemplo">Sin modelo activo: el reporte no muestra nivel de riesgo. Se activa al entrenarlo con datos reales (al menos 20 personas y AUC de 0,60 o más); ver herramientas/modelo/LEEME.md.</p>
-<?php endif;
+<?php panel_modelo_riesgo();
 }
 
 /** Capacidad de distinción (d′) y aciertos por subtipo: datos de apoyo para la discusión. */

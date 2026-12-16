@@ -32,3 +32,14 @@ py -3.12 herramientas/modelo/modelo.py C:/ruta/respuestas.csv --publicar
 
 Solo se publica con datos reales, al menos 20 participantes y AUC de 0,60 o más. Los resultados quedan en
 `herramientas/salida_modelo/` (informe, coeficientes, datos limpios); esa carpeta no se sube a GitHub.
+
+## Apartado «Modelo de riesgo» del panel
+
+1. Una sola vez, ejecuta `sql/modelo_riesgo.sql` en el SQL Editor de Neon (crea tablas y vistas nuevas).
+2. Descarga **Respuestas (.csv)** del panel y ejecuta:
+
+```powershell
+python herramientas/modelo/modelo_a_neon.py C:/ruta/respuestas.csv
+```
+
+3. Pega en Neon el `cargar_modelo.sql` generado. El panel muestra el estado y, si cumple los criterios obligatorios, las métricas.

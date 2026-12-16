@@ -4,3 +4,5 @@ public/inc/config.local.php
 herramientas/salida_audio/
 herramientas/salida_modelo/
 herramientas/salida_modelo_simulado.csv
+herramientas/salida_modelo_simulado/
+cargar_modelo.sql
